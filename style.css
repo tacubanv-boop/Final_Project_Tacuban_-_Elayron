@@ -10,6 +10,7 @@ a{color:inherit}
 .sr{position:absolute;left:-9999px}
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:1.5rem;padding:.8rem clamp(1rem,4vw,3rem);background:var(--bean);color:var(--crema)}
 .logo{display:flex;align-items:center;gap:.5rem;font:1.15rem var(--head);text-decoration:none;margin-right:auto}
+.logo img{height:2.6rem;width:auto;display:block}
 nav{display:flex;gap:1.4rem}
 nav a{text-decoration:none;font-weight:500;opacity:.85}nav a:hover{opacity:1;color:#ffb27a}
 .actions{display:flex;gap:.6rem}
