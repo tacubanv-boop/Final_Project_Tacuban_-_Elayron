@@ -139,10 +139,11 @@ select.st{padding:.3rem .5rem;cursor:pointer}
 .mini.del{color:#b3261e;border-color:#b3261e66}
 .addForm{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .addForm input,.addForm select{width:auto;flex:1 1 140px;font:inherit;padding:.6rem;border-radius:8px;border:1px solid #0003}
-#myOrdersBtn{display:none}
-body[data-role=customer] #myOrdersBtn{display:inline-block}
-#mine{width:min(560px,94vw)}
-#mineList{display:grid;gap:1rem;max-height:60vh;overflow:auto}
+#myOrdersBtn,#myAddrBtn{display:none}
+body[data-role=customer] #myOrdersBtn,body[data-role=customer] #myAddrBtn{display:inline-block}
+#myAddrBtn svg{display:block}
+#mine,#addrs{width:min(560px,94vw)}
+#mineList,#addrList{display:grid;gap:1rem;max-height:60vh;overflow:auto}
 .ord{border:1px solid #0002;border-radius:12px;padding:1rem;display:grid;gap:.6rem}
 .oh{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
 .track{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-size:.78rem;text-align:center}

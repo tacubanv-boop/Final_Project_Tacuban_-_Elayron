@@ -55,6 +55,22 @@ const PLANS = [
 const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', view: null, type: null, role: 'customer',
   cart: load('bc-cart', []), menu: load('bc-menu', MENU), user: load('bc-session', null) };
 const save = () => put('bc-cart', state.cart);
+const myAddrs = () => state.user ? (load('bc-addr', {})[state.user.name] || []) : [];
+const putAddrs = l => { const all = load('bc-addr', {}); all[state.user.name] = l; put('bc-addr', all); };
+const pick = () => { const l = myAddrs(); return state.pick === 'new' || l.some(a => a.id === state.pick) ? state.pick : (l.find(a => a.def) || { id: 'new' }).id; };
+const renderAddrs = () => $('#addrList').innerHTML = myAddrs().map(a => `<article class="ord"><div class="oh"><b>${esc(a.label)}</b>${a.def ? '<span class="st s-completed">Default</span>' : ''}</div>
+  <small>${esc(a.name)}, ${esc(a.phone)}<br>${esc(a.street)}, ${esc(a.area)}</small>  <div>${a.def ? '' : `<button class="mini" data-adef="${a.id}">Make default</button> `}<button class="mini del" data-adel="${a.id}">Delete</button></div></article>`).join('') || '<p>None yet.</p>';
+function saveAddr(e) {
+  e.preventDefault();
+  const f = new FormData(e.target), g = n => f.get(n).trim(), phone = g('phone').replace(/[\s-]/g, '');
+  const m = g('name').length < 2 ? 'Enter a name.' : !/^(09|\+639)\d{9}$/.test(phone) ? 'Enter a valid mobile no.'
+    : !ALLOWED.has(g('area')) ? 'Choose your barangay.' : g('street').length < 3 ? 'Enter your street.' : '';
+  $('#addrErr').textContent = m; if (m) return;
+  const l = myAddrs(), id = 'a' + Date.now();
+  l.push({ id, label: g('label'), name: g('name'), phone, area: g('area'), street: g('street'), def: !!f.get('def') || !l.length });
+  if (f.get('def')) l.forEach(x => x.def = x.id === id);
+  putAddrs(l); e.target.reset(); renderAddrs(); renderCart();
+}
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -95,7 +111,10 @@ function renderCart() {
   $('#emptyMsg').hidden = n > 0;
   $('#checkout').disabled = n === 0;
   const fr = Math.min(...state.cart.map(i => i.fresh || 999)), food = fr < 999, del = food && state.type === 'Delivery';
-  $('#typeBox').hidden = !food; $('#addrBox').hidden = !del;
+  const L = myAddrs(), pk = pick();
+  $('#typeBox').hidden = !food; $('#savedBox').hidden = !del || !L.length; $('#addrBox').hidden = !del || pk !== 'new';
+  const R = (v, t) => `<label><input type="radio" name="apick" value="${v}"${pk === v ? ' checked' : ''}> ${t}</label>`;
+  $('#savedBox').innerHTML = '<legend>Deliver to</legend>' + L.map(a => R(a.id, `<b>${esc(a.label)}</b>${a.def ? ' (default)' : ''} · ${esc(a.street)}, ${esc(a.area)}`)).join('') + R('new', 'New address');
   $('#freshNote').textContent = food ? `Drinks and pastries are made right away and served within ${fr + (del ? DELIVERY_EXTRA : 0)} minutes${del ? ` (includes ${DELIVERY_EXTRA} minutes for delivery)` : ''} so they stay hot and fresh.` : '';
   $('#cartList').innerHTML = state.cart.map(i => `
     <li class="li"><span>${esc(i.name)}<br><small>${peso(i.price)}</small></span>
@@ -115,7 +134,7 @@ const toggleDrawer = open => {
 };
 
 function renderAreas() {
-  $('#darea').innerHTML = '<option value="">Select your barangay</option>' + Object.entries(AREAS).map(([m, l]) =>
+  $('#darea').innerHTML = $('#aarea').innerHTML = '<option value="">Select your barangay</option>' + Object.entries(AREAS).map(([m, l]) =>
     `<optgroup label="${m}">${l.map(b => `<option value="${b}, ${m}">${b}</option>`).join('')}</optgroup>`).join('');
 }
 
@@ -147,7 +166,7 @@ function renderAuth() {
 }
 function renderRole() {
   const u = state.user;
-  document.body.dataset.role = u ? u.role : 'guest';
+  document.body.dataset.role = u ? u.role : 'guest'; renderCart();
   $('#signInBtn').textContent = u ? `${u.role === 'admin' ? 'Admin' : 'Hi, ' + u.name} · Sign out` : 'Sign in';
   if (u && u.role === 'admin') renderAdmin();
 }
@@ -280,6 +299,12 @@ document.addEventListener('click', e => {
   else if (d.tab) { state.tab = d.tab; state.view = null; renderAdmin(); }
   else if (d.view) { state.view = state.view === d.view ? null : d.view; renderAdmin(); }
   else if (d.cancel) cancelOrder(d.cancel);
+  else if (d.adef || d.adel) {
+    const id = d.adef || d.adel, n = myAddrs().filter(x => x.id !== d.adel);
+    if (d.adel && !confirm('Delete?')) return;
+    n.forEach(x => x.def = d.adef ? x.id === id : x.def); if (n.length && !n.some(x => x.def)) n[0].def = true;
+    putAddrs(n); renderAddrs(); renderCart();
+  }
   else if (d.del) {
     const p = state.menu.find(m => m.id === d.del);
     if (confirm(`Delete “${p.name}”? This cannot be undone.`)) {
@@ -289,6 +314,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.name === 'apick') { state.pick = e.target.value; renderCart(); return; }
   if (e.target.name === 'otype') { state.type = e.target.value; $('#orderErr').textContent = ''; renderCart(); return; }
   const id = e.target.dataset.status; if (!id) return;
   const orders = load('bc-orders', []), o = orders.find(x => x.id === id);
@@ -296,6 +322,7 @@ document.addEventListener('change', e => {
   renderAdmin(); toast(`${id} is now ${o.status}`);
 });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'addrForm') return saveAddr(e);
   if (e.target.id !== 'addForm') return;
   e.preventDefault();
   const f = new FormData(e.target), cat = f.get('cat'), name = f.get('name').trim();
@@ -306,6 +333,7 @@ $('#search').addEventListener('input', e => { state.q = e.target.value; renderMe
 $('#cartBtn').onclick = () => requireCustomer() && toggleDrawer(true);
 $('#myOrdersBtn').onclick = () => { renderMine(); $('#mine').showModal(); };
 $('#closeMine').onclick = () => $('#mine').close();
+$('#myAddrBtn').onclick = () => { renderAddrs(); $('#addrs').showModal(); };
 $('#closeCart').onclick = () => toggleDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleDrawer(false); });
 $('#checkout').onclick = () => {
@@ -317,7 +345,9 @@ $('#checkout').onclick = () => {
   if (food) {
     type = state.type;
     if (!type) return bad('Choose dine-in, take-out or delivery.');
-    if (type === 'Delivery') {
+    const sv = myAddrs().find(a => a.id === pick());
+    if (type === 'Delivery' && sv) addr = sv;
+    else if (type === 'Delivery') {
       const phone = g('dphone').replace(/[\s-]/g, '');
       if (g('dname').length < 2) return bad('Enter the name of the person receiving the order.', 'dname');
       if (!/^(09|\+639)\d{9}$/.test(phone)) return bad('Enter a valid mobile number, like 09123456789.', 'dphone');
