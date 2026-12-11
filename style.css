@@ -110,3 +110,29 @@ nav{display:none}
 .why li:nth-child(n+3){margin-top:1rem;border-top:1px solid #2a1a1233}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+.role{display:grid;grid-template-columns:1fr 1fr;background:#0001;border-radius:10px;padding:4px}
+.role label{display:block;text-align:center;cursor:pointer;position:relative}
+.role input{position:absolute;opacity:0;width:auto}
+.role span{display:block;padding:.45rem;border-radius:8px;font-weight:500}
+.role input:checked+span{background:var(--bean);color:#fff}
+.role input:focus-visible+span{outline:3px solid var(--ember)}
+.hint{font-size:.85rem;opacity:.8;min-height:1.2em}
+.admin{display:none;padding:2.5rem clamp(1rem,5vw,4rem);min-height:80vh;background:#e9e2d8}
+body[data-role=admin] .admin{display:block}
+body[data-role=admin] main,body[data-role=admin] nav,body[data-role=admin] .cartBtn{display:none}
+.tabs{display:flex;gap:.5rem;margin:1rem 0 1.5rem;flex-wrap:wrap}
+.tabs button{border:1px solid #0003;background:none;padding:.45rem 1.2rem;border-radius:99px}
+.tabs .on{background:var(--ember);color:#fff;border-color:var(--ember)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1rem;margin-bottom:1.5rem}
+.stat{background:#fff;border-radius:12px;padding:1rem 1.2rem}
+.stat b{display:block;font:1.8rem var(--head)}
+.tw{overflow-x:auto;background:#fff;border-radius:12px;padding:.5rem 1rem}
+.tw h3{font:1.1rem var(--head);padding:.6rem 0 .2rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:.65rem .5rem;border-bottom:1px solid #0001}
+.st{padding:.1rem .6rem;border-radius:99px;background:#ffe1b8;font-size:.8rem}.st.done{background:#c9efc9}
+.mini{border:1px solid #0003;background:none;border-radius:6px;padding:.2rem .7rem}
+.mini.del{color:#b3261e;border-color:#b3261e66}
+.addForm{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
+.addForm input,.addForm select{width:auto;flex:1 1 140px;font:inherit;padding:.6rem;border-radius:8px;border:1px solid #0003}

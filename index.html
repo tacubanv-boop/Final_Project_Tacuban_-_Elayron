@@ -62,6 +62,11 @@
   <form id="newsForm" class="news"><label for="email" class="sr">Email address</label><input id="email" type="email" placeholder="you@email.com" required><button class="btn" type="submit">Get weekly specials</button></form>
 </section>
 </main>
+<section class="admin" id="admin" aria-label="Admin dashboard">
+  <h2>Admin dashboard</h2>
+  <div class="tabs" role="group" aria-label="Dashboard sections"><button data-tab="overview" class="on">Overview</button><button data-tab="products">Products</button><button data-tab="orders">Orders</button></div>
+  <div id="aBody"></div>
+</section>
 <footer>© <span id="yr"></span> Blissful Coffee. Secure, simple, seamless.</footer>
 
 <aside class="drawer" id="drawer" aria-label="Your order" hidden>
@@ -81,6 +86,8 @@
   <form method="dialog" class="authBox" id="authForm">
     <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
     <h2 id="authTitle">Sign in</h2>
+    <div class="role" role="radiogroup" aria-label="Sign in as"><label><input type="radio" name="role" value="customer" checked><span>Customer</span></label><label><input type="radio" name="role" value="admin"><span>Admin</span></label></div>
+    <p class="hint" id="authHint"></p>
     <label>User name<input name="user" required autocomplete="username"></label>
     <label id="mailRow" hidden>Email<input name="mail" type="email"></label>
     <label>Password<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label>

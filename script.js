@@ -1,6 +1,13 @@
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
-const peso = n => '₱' + n.toLocaleString('en-PH');
+const peso = n => '₱' + Number(n).toLocaleString('en-PH');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+/* Demo admin account. A real site must check this on a server. */
+const ADMIN = { user: 'admin', pw: 'admin123' };
+const ICONS = { coffee: '☕', pastry: '🥐', tea: '🍵' };
 
 const MENU = [
   { id: 'esp', name: 'Espresso', cat: 'coffee', price: 95, icon: '☕', desc: 'Short, bold and syrupy with a hazelnut finish.' },
@@ -22,13 +29,13 @@ const PLANS = [
   { id: 'gold', name: 'Gold', m: 699, y: 6999, perks: ['1 coffee a day', '25% discount', 'Priority ordering', 'Early access to new drinks'] }
 ];
 
-const state = { cat: 'all', q: '', cycle: 'month', cart: [], user: null };
-try { Object.assign(state, { cart: JSON.parse(localStorage.getItem('bc-cart')) || [], user: localStorage.getItem('bc-user') }); } catch (e) {}
-const save = () => { try { localStorage.setItem('bc-cart', JSON.stringify(state.cart)); } catch (e) {} };
+const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', role: 'customer',
+  cart: load('bc-cart', []), menu: load('bc-menu', MENU), user: load('bc-session', null) };
+const save = () => put('bc-cart', state.cart);
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('show'), 2600);
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('show'), 2800);
 }
 
 /* Menu */
@@ -38,12 +45,12 @@ function renderChips() {
 }
 function renderMenu() {
   const q = state.q.trim().toLowerCase();
-  const list = MENU.filter(i => (state.cat === 'all' || i.cat === state.cat) && (i.name + i.desc).toLowerCase().includes(q));
+  const list = state.menu.filter(i => (state.cat === 'all' || i.cat === state.cat) && ((i.name + (i.desc || '')).toLowerCase().includes(q)));
   $('#grid').innerHTML = list.length ? list.map(i => `
     <article class="card ${i.cat}"><div class="art" aria-hidden="true">${i.icon}</div>
-      <div class="in"><h3>${i.name}</h3><p>${i.desc}</p>
-      <div class="buy"><b>${peso(i.price)}</b><button data-add="${i.id}" aria-label="Add ${i.name} to order">Add</button></div></div></article>`).join('')
-    : `<p class="none">No matches for “${q.replace(/</g, '&lt;')}”. Try a different word, or clear the search.</p>`;
+      <div class="in"><h3>${esc(i.name)}</h3><p>${esc(i.desc || 'Made fresh to order.')}</p>
+      <div class="buy"><b>${peso(i.price)}</b><button data-add="${i.id}" aria-label="Add ${esc(i.name)} to order">Add</button></div></div></article>`).join('')
+    : `<p class="none">No matches for “${esc(q)}”. Try a different word, or clear the search.</p>`;
 }
 
 /* Plans */
@@ -65,9 +72,9 @@ function renderCart() {
   $('#emptyMsg').hidden = n > 0;
   $('#checkout').disabled = n === 0;
   $('#cartList').innerHTML = state.cart.map(i => `
-    <li class="li"><span>${i.name}<br><small>${peso(i.price)}</small></span>
-    <button data-dec="${i.id}" aria-label="Remove one ${i.name}">−</button><b>${i.qty}</b>
-    <button data-inc="${i.id}" aria-label="Add one ${i.name}">+</button></li>`).join('');
+    <li class="li"><span>${esc(i.name)}<br><small>${peso(i.price)}</small></span>
+    <button data-dec="${i.id}" aria-label="Remove one ${esc(i.name)}">−</button><b>${i.qty}</b>
+    <button data-inc="${i.id}" aria-label="Add one ${esc(i.name)}">+</button></li>`).join('');
   save();
 }
 function addItem(id, name, price) {
@@ -81,23 +88,74 @@ const toggleDrawer = open => {
   requestAnimationFrame(() => d.classList.toggle('open', open));
 };
 
-/* Account */
-let signUp = false;
+/* Gate: only signed-in customers can order */
+function requireCustomer() {
+  if (state.user && state.user.role === 'customer') return true;
+  if (state.user) toast('Admins manage the shop. Sign in as a customer to order.');
+  else openAuth('customer', 'Sign in or create an account to place an order.');
+  return false;
+}
+
+/* Sign in / sign up */
+let signUp = false, authNote = '';
+function openAuth(role, note = '') {
+  state.role = role; authNote = note; signUp = false;
+  document.querySelector(`input[name=role][value=${role}]`).checked = true;
+  renderAuth(); $('#auth').showModal();
+}
 function renderAuth() {
-  $('#authTitle').textContent = signUp ? 'Create account' : 'Sign in';
-  $('#authGo').textContent = signUp ? 'Sign up' : 'Sign in';
+  const admin = state.role === 'admin';
+  $('#authTitle').textContent = admin ? 'Admin sign in' : signUp ? 'Create customer account' : 'Customer sign in';
+  $('#authGo').textContent = admin || !signUp ? 'Sign in' : 'Sign up';
+  $('#authSwap').hidden = admin;
   $('#authSwap').textContent = signUp ? 'Have an account? Sign in' : 'New here? Create an account';
-  $('#mailRow').hidden = !signUp;
-  $('#mailRow input').required = signUp;
+  $('#mailRow').hidden = admin || !signUp;
+  $('#mailRow input').required = !admin && signUp;
+  $('#authHint').textContent = admin ? `Demo admin login: ${ADMIN.user} / ${ADMIN.pw}` : authNote;
   $('#authErr').textContent = '';
 }
-function renderUser() { $('#signInBtn').textContent = state.user ? `Hi, ${state.user} · Sign out` : 'Sign in'; }
+function renderRole() {
+  const u = state.user;
+  document.body.dataset.role = u ? u.role : 'guest';
+  $('#signInBtn').textContent = u ? `${u.role === 'admin' ? 'Admin' : 'Hi, ' + u.name} · Sign out` : 'Sign in';
+  if (u && u.role === 'admin') renderAdmin();
+}
+
+/* Admin dashboard */
+function renderAdmin() {
+  const orders = load('bc-orders', []), users = load('bc-users', {});
+  const rev = orders.reduce((s, o) => s + o.total, 0);
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+  const rows = (list, actions) => list.length ? `<table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th>${actions ? '<th></th>' : ''}</tr></thead><tbody>${list.map(o => `
+    <tr><td>${o.id}</td><td>${esc(o.user)}</td><td>${esc(o.items)}</td><td>${peso(o.total)}</td><td>${esc(o.pay)}</td>
+    <td><span class="st ${o.done ? 'done' : ''}">${o.done ? 'Completed' : 'Pending'}</span></td>
+    ${actions ? `<td>${o.done ? '' : `<button class="mini" data-done="${o.id}">Mark completed</button>`}</td>` : ''}</tr>`).join('')}</tbody></table>`
+    : '<p>No orders yet. Orders placed by customers will appear here.</p>';
+  let html = '';
+  if (state.tab === 'overview') {
+    html = `<div class="stats">
+      <div class="stat">Total revenue<b>${peso(rev)}</b></div>
+      <div class="stat">Orders<b>${orders.length}</b></div>
+      <div class="stat">Active products<b>${state.menu.length}</b></div>
+      <div class="stat">Customers<b>${Object.keys(users).length}</b></div></div>
+      <div class="tw"><h3>Recent orders</h3>${rows(orders.slice(-5).reverse(), false)}</div>`;
+  } else if (state.tab === 'products') {
+    html = `<form class="addForm" id="addForm"><input name="name" placeholder="Product name" required aria-label="Product name">
+      <select name="cat" aria-label="Category"><option value="coffee">Coffee</option><option value="pastry">Pastry</option><option value="tea">Tea</option></select>
+      <input name="price" type="number" min="1" step="1" placeholder="Price in ₱" required aria-label="Price in pesos"><button class="btn" type="submit">Add product</button></form>
+      <div class="tw"><table><thead><tr><th>Name</th><th>Category</th><th>Price</th><th></th></tr></thead><tbody>${state.menu.map(p => `
+      <tr><td>${esc(p.name)}</td><td>${p.cat}</td><td>${peso(p.price)}</td><td><button class="mini del" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+  } else {
+    html = `<div class="tw">${rows(orders.slice().reverse(), true)}</div>`;
+  }
+  $('#aBody').innerHTML = html;
+}
 
 /* Opening hours (Philippine time) */
 function renderOpen() {
   const h = +new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Manila' }).format(new Date());
-  const open = h >= 7 && h < 21;
-  const el = $('#openNow'); el.classList.toggle('closed', !open);
+  const open = h >= 7 && h < 21, el = $('#openNow');
+  el.classList.toggle('closed', !open);
   el.textContent = open ? 'Open now until 9pm' : 'Closed now, back at 7am';
 }
 
@@ -106,8 +164,9 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
   if (d.cat) { state.cat = d.cat; renderChips(); renderMenu(); }
-  else if (d.add) { const i = MENU.find(m => m.id === d.add); addItem(i.id, i.name, i.price); }
+  else if (d.add) { if (!requireCustomer()) return; const i = state.menu.find(m => m.id === d.add); addItem(i.id, i.name, i.price); }
   else if (d.plan) {
+    if (!requireCustomer()) return;
     const p = PLANS.find(x => x.id === d.plan), y = state.cycle === 'year';
     addItem(`${p.id}-${state.cycle}`, `${p.name} plan (${y ? 'yearly' : 'monthly'})`, y ? p.y : p.m);
   }
@@ -121,35 +180,76 @@ document.addEventListener('click', e => {
     if (it.qty < 1) state.cart = state.cart.filter(i => i !== it);
     renderCart();
   }
+  else if (d.tab) { state.tab = d.tab; renderAdmin(); }
+  else if (d.del) {
+    const p = state.menu.find(m => m.id === d.del);
+    if (confirm(`Delete “${p.name}”? This cannot be undone.`)) {
+      state.menu = state.menu.filter(m => m !== p); put('bc-menu', state.menu);
+      renderAdmin(); renderMenu(); toast(`${p.name} deleted`);
+    }
+  }
+  else if (d.done) {
+    const orders = load('bc-orders', []); orders.find(o => o.id === d.done).done = true;
+    put('bc-orders', orders); renderAdmin(); toast(`${d.done} marked completed`);
+  }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'addForm') return;
+  e.preventDefault();
+  const f = new FormData(e.target), cat = f.get('cat'), name = f.get('name').trim();
+  state.menu.push({ id: 'p' + Date.now(), name, cat, price: +f.get('price'), icon: ICONS[cat], desc: '' });
+  put('bc-menu', state.menu); renderAdmin(); renderMenu(); toast(`${name} added to the menu`);
 });
 $('#search').addEventListener('input', e => { state.q = e.target.value; renderMenu(); });
-$('#cartBtn').onclick = () => toggleDrawer(true);
+$('#cartBtn').onclick = () => requireCustomer() && toggleDrawer(true);
 $('#closeCart').onclick = () => toggleDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleDrawer(false); });
 $('#checkout').onclick = () => {
+  if (!requireCustomer()) return;
   const how = document.querySelector('input[name=pay]:checked').value;
-  const total = $('#total').textContent;
+  const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const orders = load('bc-orders', []);
+  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, done: false,
+    items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
+  put('bc-orders', orders);
   state.cart = []; renderCart(); toggleDrawer(false);
-  toast(`Order placed: ${total} via ${how}. See you soon!`);
+  toast(`Order placed: ${peso(total)} via ${how}. See you soon!`);
 };
 $('#signInBtn').onclick = () => {
   if (state.user) {
-    state.user = null; try { localStorage.removeItem('bc-user'); } catch (e) {}
-    renderUser(); return toast('You are signed out');
+    state.user = null; put('bc-session', null); toggleDrawer(false);
+    renderRole(); return toast('You are signed out');
   }
-  renderAuth(); $('#auth').showModal();
+  openAuth('customer');
 };
 $('#authSwap').onclick = () => { signUp = !signUp; renderAuth(); };
+document.querySelectorAll('input[name=role]').forEach(r => r.addEventListener('change', () => {
+  state.role = r.value; signUp = false; renderAuth();
+}));
 $('#authForm').addEventListener('submit', e => {
   if (e.submitter && e.submitter.value === 'cancel') return;
-  const f = new FormData(e.target), name = f.get('user').trim();
-  if (name.length < 3) { e.preventDefault(); $('#authErr').textContent = 'User name needs at least 3 characters.'; return; }
-  state.user = name; try { localStorage.setItem('bc-user', name); } catch (err) {}
-  renderUser(); toast(signUp ? `Welcome to Blissful Coffee, ${name}!` : 'Successfully logged in'); e.target.reset();
+  const f = new FormData(e.target), role = f.get('role'), name = f.get('user').trim(), pw = f.get('pw');
+  const fail = m => { e.preventDefault(); $('#authErr').textContent = m; };
+  if (role === 'admin') {
+    if (name !== ADMIN.user || pw !== ADMIN.pw) return fail('Wrong admin user name or password.');
+  } else {
+    const users = load('bc-users', {});
+    if (signUp) {
+      if (name.length < 3) return fail('User name needs at least 3 characters.');
+      if (users[name] || name === ADMIN.user) return fail('That user name is taken. Choose another or sign in.');
+      users[name] = { pw, mail: f.get('mail') }; put('bc-users', users);
+    } else if (!users[name] || users[name].pw !== pw) {
+      return fail('User name or password is incorrect. New here? Create an account.');
+    }
+  }
+  state.user = { name, role }; put('bc-session', state.user);
+  e.target.reset(); renderRole();
+  toast(role === 'admin' ? 'Welcome back, admin' : signUp ? `Welcome to Blissful Coffee, ${name}!` : 'Successfully logged in');
+  window.scrollTo(0, 0);
 });
 $('#newsForm').addEventListener('submit', e => {
   e.preventDefault(); toast(`Thanks! Specials are on the way to ${$('#email').value}`); e.target.reset();
 });
 
 $('#yr').textContent = new Date().getFullYear();
-renderChips(); renderMenu(); renderPlans(); renderCart(); renderUser(); renderOpen();
+renderChips(); renderMenu(); renderPlans(); renderCart(); renderRole(); renderOpen();
