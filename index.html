@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blissful Coffee – every cup tells a story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=DM+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top" id="top">
+  <a class="logo" href="#top" aria-label="Blissful Coffee home"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Blissful Coffee</a>
+  <nav aria-label="Main"><a href="#why">Why us</a><a href="#menu">Menu</a><a href="#plans">Plans</a><a href="#visit">Visit</a></nav>
+  <div class="actions">
+    <button class="ghost" id="signInBtn">Sign in</button>
+    <button class="cartBtn" id="cartBtn" aria-label="Open order">Order <span id="cartCount">0</span></button>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="heroText">
+    <p class="open" id="openNow">Open daily, 7am to 9pm</p>
+    <h1>Every cup tells a story.</h1>
+    <p class="lead">Small-batch coffee, fresh pastries and a corner table that always feels like yours. Order ahead or stay a while.</p>
+    <div class="row"><a class="btn" href="#menu">See the menu</a><a class="btn alt" href="#plans">Get a coffee plan</a></div>
+  </div>
+  <div class="cupWrap" aria-hidden="true">
+    <span class="steam s1"></span><span class="steam s2"></span><span class="steam s3"></span>
+    <svg viewBox="0 0 220 180" class="cup"><ellipse cx="105" cy="165" rx="95" ry="12" fill="#000" opacity=".35"/><path d="M20 50h170v50a60 60 0 0 1-60 60H80a60 60 0 0 1-60-60z" fill="#f3e3cc"/><path d="M190 65h12a24 24 0 0 1 0 48h-18" fill="none" stroke="#f3e3cc" stroke-width="12"/><ellipse cx="105" cy="50" rx="85" ry="14" fill="#5a2f1b"/><path d="M85 50q20-14 40 0q-20 8-40 0z" fill="#e8b27a"/></svg>
+  </div>
+</section>
+
+<section class="why" id="why">
+  <h2>Why choose Blissful Coffee</h2>
+  <ul>
+    <li><b>Premium beans</b>We source the best coffee from growers we know by name.</li>
+    <li><b>Open daily</b>From 7am until 9pm, fresh bakes out of the oven all day.</li>
+    <li><b>Cozy location</b>Warm lights, wooden tables and a window seat in the heart of the city.</li>
+    <li><b>Expert baristas</b>Skilled hands, steady pours and latte art on request.</li>
+  </ul>
+</section>
+
+<section class="menu" id="menu">
+  <div class="head"><h2>Featured favorites</h2>
+    <input type="search" id="search" placeholder="Search the menu" aria-label="Search the menu"></div>
+  <div class="chips" id="chips" role="group" aria-label="Filter menu"></div>
+  <div class="grid" id="grid" aria-live="polite"></div>
+</section>
+
+<section class="plans" id="plans">
+  <h2>A coffee plan for every routine</h2>
+  <p class="sub">Pick monthly for flexibility or yearly to save about 16%.</p>
+  <div class="toggle" role="group" aria-label="Billing cycle"><button class="on" data-cycle="month">Monthly</button><button data-cycle="year">Yearly</button></div>
+  <div class="planGrid" id="planGrid"></div>
+</section>
+
+<section class="visit" id="visit">
+  <h2>Visit us today</h2>
+  <p>Experience the perfect blend of comfort and quality.</p>
+  <form id="newsForm" class="news"><label for="email" class="sr">Email address</label><input id="email" type="email" placeholder="you@email.com" required><button class="btn" type="submit">Get weekly specials</button></form>
+</section>
+</main>
+<footer>© <span id="yr"></span> Blissful Coffee. Secure, simple, seamless.</footer>
+
+<aside class="drawer" id="drawer" aria-label="Your order" hidden>
+  <div class="dHead"><h2>Your order</h2><button class="x" id="closeCart" aria-label="Close order">×</button></div>
+  <ul id="cartList"></ul>
+  <p class="empty" id="emptyMsg">Nothing here yet. Add a drink or a pastry from the menu.</p>
+  <fieldset class="pay"><legend>Payment method</legend>
+    <label><input type="radio" name="pay" value="Card" checked> Credit / debit card</label>
+    <label><input type="radio" name="pay" value="Bank"> Bank transfer</label>
+    <label><input type="radio" name="pay" value="E-wallet"> E-wallet</label>
+  </fieldset>
+  <div class="total"><span>Total</span><b id="total">₱0</b></div>
+  <button class="btn full" id="checkout">Place order</button>
+</aside>
+
+<dialog id="auth">
+  <form method="dialog" class="authBox" id="authForm">
+    <button class="x" value="cancel" formnovalidate aria-label="Close">×</button>
+    <h2 id="authTitle">Sign in</h2>
+    <label>User name<input name="user" required autocomplete="username"></label>
+    <label id="mailRow" hidden>Email<input name="mail" type="email"></label>
+    <label>Password<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label>
+    <p class="err" id="authErr" role="alert"></p>
+    <button class="btn full" type="submit" id="authGo">Sign in</button>
+    <button class="link" type="button" id="authSwap">New here? Create an account</button>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<script src="script.js"></script>
+</body>
+</html>
