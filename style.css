@@ -168,3 +168,11 @@ td small,.ord small{opacity:.8}
 .addr label{display:grid;gap:.2rem;font-size:.9rem;font-weight:500}
 .addr select{font:inherit;padding:.65rem 1rem;border-radius:8px;border:1px solid #0003;background:#fff;width:100%}
 .addr small{opacity:.75}.addr .pay label{display:flex;align-items:center}
+.tabs svg{vertical-align:-3px;margin-right:.35rem}
+.gap{margin-top:1rem}
+.chart{display:flex;gap:.5rem;height:220px;padding:.8rem 0 .4rem}
+.bar{flex:1 0 3.6rem;display:flex;flex-direction:column;gap:.3rem}
+.fill{position:relative;flex:1;border-bottom:1px solid #0003}
+.fill i{position:absolute;left:18%;right:18%;bottom:0;min-height:2px;background:var(--ember);border-radius:6px 6px 0 0}
+.bar.cur i{background:var(--berry)}
+.bar small{text-align:center;font-size:.72rem;opacity:.8;white-space:nowrap}

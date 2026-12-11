@@ -52,7 +52,7 @@ const PLANS = [
   { id: 'gold', name: 'Gold', m: 699, y: 6999, perks: ['1 coffee a day', '25% discount', 'Priority ordering', 'Early access to new drinks'] }
 ];
 
-const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', view: null, type: null, role: 'customer',
+const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', per: 'day', view: null, type: null, role: 'customer',
   cart: load('bc-cart', []), menu: load('bc-menu', MENU), user: load('bc-session', null) };
 const save = () => put('bc-cart', state.cart);
 const myAddrs = () => state.user ? (load('bc-addr', {})[state.user.name] || []) : [];
@@ -192,6 +192,35 @@ function statusPanel(orders) {
   return `<div class="tw"><h3>${v}: ${people} customer${people === 1 ? '' : 's'}</h3>${list.length
     ? tableRows(list, true) : `<p>No customers have ${v.toLowerCase()} orders right now.</p>`}</div>`;
 }
+/* Statistics: earnings by day, week, month or year (Philippine time, UTC+8) */
+const PER = { day: ['Daily', 'Today', 7], week: ['Weekly', 'This week', 8], month: ['Monthly', 'This month', 12], year: ['Yearly', 'This year', 5] };
+const bucket = (t, p) => {
+  const d = new Date(t + 288e5), y = d.getUTCFullYear(), m = d.getUTCMonth();
+  return p === 'year' ? Date.UTC(y, 0, 1) : p === 'month' ? Date.UTC(y, m, 1) : Date.UTC(y, m, d.getUTCDate()) - (p === 'week' ? (d.getUTCDay() + 6) % 7 * 864e5 : 0);
+};
+const back = (k, i, p) => {
+  const d = new Date(k);
+  return p === 'year' ? Date.UTC(d.getUTCFullYear() - i, 0, 1) : p === 'month' ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1) : k - i * (p === 'week' ? 7 : 1) * 864e5;
+};
+const lab = (k, p) => new Date(k).toLocaleDateString('en-PH', { timeZone: 'UTC', ...(p === 'year' ? { year: 'numeric' } : p === 'month' ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' }) });
+function statsHtml(orders) {
+  const per = state.per, [name, now, N] = PER[per], cur = bucket(Date.now(), per);
+  const live = orders.filter(o => o.placedAt && statusOf(o) !== 'Cancelled'), sum = {};
+  live.forEach(o => { const s = sum[bucket(o.placedAt, per)] ||= { rev: 0, n: 0 }; s.rev += o.total; s.n++; });
+  const val = k => sum[k] || { rev: 0, n: 0 }, keys = Array.from({ length: N }, (_, i) => back(cur, N - 1 - i, per));
+  const max = Math.max(1, ...keys.map(k => val(k).rev)), c = val(cur);
+  const cancelled = orders.filter(o => o.placedAt && statusOf(o) === 'Cancelled' && bucket(o.placedAt, per) === cur).length;
+  const tally = {};
+  live.filter(o => bucket(o.placedAt, per) === cur).forEach(o => o.items.split(/, (?=\d+× )/).forEach(s => { const m = s.match(/^(\d+)× (.+)$/); if (m) tally[m[2]] = (tally[m[2]] || 0) + +m[1]; }));
+  const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const stat = (t, v) => `<div class="stat">${t}<b>${v}</b><small>${now}</small></div>`;
+  return `<p class="tip">Revenue excludes cancelled orders. Days and weeks follow Philippine time; weeks start on Monday.</p>
+    <div class="tabs" role="group" aria-label="Period">${Object.entries(PER).map(([k, v]) => `<button data-per="${k}" class="${k === per ? 'on' : ''}" aria-pressed="${k === per}">${v[0]}</button>`).join('')}</div>
+    <div class="stats">${stat('Revenue', peso(c.rev))}${stat('Orders', c.n)}${stat('Average order', peso(c.n ? Math.round(c.rev / c.n) : 0))}${stat('Cancelled', cancelled)}</div>
+    <div class="tw"><h3>${name} revenue</h3><div class="chart" role="img" aria-label="${name} revenue bar chart, details in the table below">${keys.map(k => `<div class="bar${k === cur ? ' cur' : ''}" title="${lab(k, per)}: ${peso(val(k).rev)}"><div class="fill"><i style="height:${val(k).rev / max * 100}%"></i></div><small>${lab(k, per)}</small></div>`).join('')}</div></div>
+    <div class="tw gap"><table><thead><tr><th>Period</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>${keys.slice().reverse().map(k => `<tr><td>${per === 'week' ? 'Week of ' : ''}${lab(k, per)}</td><td>${val(k).n}</td><td>${peso(val(k).rev)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="tw gap"><h3>Best sellers: ${now.toLowerCase()}</h3>${top.length ? `<table><thead><tr><th>Item</th><th>Sold</th></tr></thead><tbody>${top.map(([n, q]) => `<tr><td>${esc(n)}</td><td>${q}</td></tr>`).join('')}</tbody></table>` : '<p>No sales in this period yet.</p>'}</div>`;
+}
 function renderAdmin() {
   const orders = load('bc-orders', []), users = load('bc-users', {});
   const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((t, o) => t + o.total, 0);
@@ -217,6 +246,8 @@ function renderAdmin() {
       <input name="price" type="number" min="1" step="1" placeholder="Price in ₱" required aria-label="Price in pesos"><button class="btn" type="submit">Add product</button></form>
       <div class="tw"><table><thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Serve within</th><th></th></tr></thead><tbody>${state.menu.map(p => `
       <tr><td>${esc(p.name)}</td><td>${p.cat}</td><td>${peso(p.price)}</td><td>${freshOf(p)} min</td><td><button class="mini del" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+  } else if (state.tab === 'stats') {
+    html = statsHtml(orders);
   } else {
     const key = o => active(o) ? (dueOf(o) || 9e15) : 9e15 + 1;
     const sorted = orders.slice().sort((a, b) => key(a) - key(b) || (b.placedAt || 0) - (a.placedAt || 0));
@@ -298,6 +329,7 @@ document.addEventListener('click', e => {
   }
   else if (d.tab) { state.tab = d.tab; state.view = null; renderAdmin(); }
   else if (d.view) { state.view = state.view === d.view ? null : d.view; renderAdmin(); }
+  else if (d.per) { state.per = d.per; renderAdmin(); }
   else if (d.cancel) cancelOrder(d.cancel);
   else if (d.adef || d.adel) {
     const id = d.adef || d.adel, n = myAddrs().filter(x => x.id !== d.adel);
