@@ -51,7 +51,8 @@ input{font:inherit;padding:.65rem 1rem;border-radius:8px;border:1px solid #0003;
 .chips .on{background:var(--ember);border-color:var(--ember);font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1.2rem}
 .card{background:#fff;color:var(--ink);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.art{height:120px;display:grid;place-items:center;font-size:3.4rem}
+.art{position:relative;aspect-ratio:4/3;height:auto;overflow:hidden;display:grid;place-items:center;font-size:3.4rem}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .coffee .art{background:linear-gradient(135deg,#c79a6c,#7a4a2a)}
 .pastry .art{background:linear-gradient(135deg,#f2c27b,#d9893b)}
 .tea .art{background:linear-gradient(135deg,#a9c98a,#5f8d4e)}
@@ -221,7 +222,7 @@ section{padding:3rem 1rem}
 .chips button{flex:0 0 auto;white-space:nowrap;padding:.5rem 1.1rem}
 .grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:.8rem}
 #revGrid{grid-template-columns:1fr}
-.art{height:88px;font-size:2.6rem}
+.art{height:auto;font-size:2.6rem}
 .card div.in{padding:.8rem}
 .card h3{font-size:1rem}
 .buy button{padding:.5rem .9rem}
@@ -253,3 +254,27 @@ th,td{padding:.55rem .4rem;font-size:.85rem}
 .why ul li:nth-child(n){padding:1rem 0;border-left:0;margin-top:0}
 .why ul li:nth-child(n+2){border-top:1px solid #2a1a1233}
 }
+
+/* Story player */
+.promo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:clamp(1.5rem,4vw,3.5rem);align-items:center;padding:4rem clamp(1rem,6vw,5rem);background:var(--bean);color:var(--crema)}
+.promo h2{font:clamp(1.9rem,4vw,3rem)/1.1 var(--head);margin:0 0 1rem}.promo p{max-width:34ch;line-height:1.6;opacity:.85}
+.tablet{background:#0d0705;border-radius:28px;padding:14px;box-shadow:0 24px 60px #0008,inset 0 0 0 2px #ffffff14}
+.tablet:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0}
+.stage{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:var(--roast);container-type:inline-size}
+.tablet:fullscreen .stage{aspect-ratio:auto;flex:1}
+.sc{position:absolute;inset:0;display:flex;align-items:center;gap:5cqw;padding:0 7cqw;background:var(--bg);opacity:0;transition:opacity .7s;pointer-events:none}
+.sc.on{opacity:1;pointer-events:auto}
+.sc .art{flex:0 0 30cqw;width:30cqw;transform:scale(.88) rotate(-4deg);transition:transform 5s linear}.sc.on .art{transform:scale(1) rotate(0)}
+.sc .tx{min-width:0}.sc h3{font:5.4cqw/1.1 var(--head);margin:0 0 1.6cqw}.sc p{font-size:2.3cqw;line-height:1.45;margin:0;max-width:30ch;opacity:.9}
+.sc .btn{margin-top:2.4cqw;font-size:2cqw}
+.bigPlay{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);display:flex;align-items:center;gap:.6rem;background:var(--ember);color:#fff;border:0;border-radius:99px;padding:.8rem 1.4rem;font:700 1rem var(--body);cursor:pointer;box-shadow:0 8px 24px #0006}
+.bigPlay:disabled{opacity:.7;cursor:wait}
+.stage[data-state=playing] .bigPlay{display:none}
+.ctrl{display:flex;align-items:center;gap:.7rem;padding:.8rem .4rem .1rem}
+.ctrl button{background:none;border:0;color:var(--crema);cursor:pointer;display:grid;place-items:center;width:36px;height:36px;border-radius:8px}
+.ctrl button:hover:not(:disabled){background:#ffffff1a}.ctrl button:disabled{opacity:.4}.ctrl #pMute[aria-pressed=true]{opacity:.45}
+.ctrl .i-pause,.stage[data-state=playing]~.ctrl .i-play{display:none}.stage[data-state=playing]~.ctrl .i-pause{display:block}
+.ctrl input{flex:1;min-width:0;accent-color:var(--ember)}.ctrl span{font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.promo button:focus-visible,.promo input:focus-visible{outline:3px solid var(--crema);outline-offset:2px}
+@media(max-width:820px){.promo{grid-template-columns:1fr;padding:2.5rem 1rem}.tablet{border-radius:20px;padding:10px}.ctrl span{display:none}.sc{padding:0 5cqw}.bigPlay{font-size:.9rem;padding:.65rem 1.1rem}}
+.tablet video{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#000}

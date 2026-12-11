@@ -138,7 +138,7 @@ function renderMenu() {
   const q = state.q.trim().toLowerCase();
   const list = state.menu.concat((planOf() || {}).early ? EARLY : []).filter(i => (state.cat === 'all' || i.cat === state.cat) && ((i.name + (i.desc || '')).toLowerCase().includes(q)));
   $('#grid').innerHTML = list.length ? list.map(i => `
-    <article class="card ${i.cat}" data-pid="${esc(i.id)}"><div class="art" aria-hidden="true">${i.icon}</div>
+    <article class="card ${i.cat}" data-pid="${esc(i.id)}"><div class="art"><span class="ico" aria-hidden="true">${i.icon}</span><img src="images/${esc(i.id)}.png" alt="${esc(i.name)}" loading="lazy" onerror="this.remove()"></div>
       <div class="in"><h3>${esc(i.name)}</h3><p>${esc(i.desc || 'Made fresh to order.')}</p>
       <div class="buy"><b>${peso(i.price)}</b><button data-add="${i.id}" aria-label="Add ${esc(i.name)} to order">Add</button></div></div></article>`).join('')
     : `<p class="none">No matches for “${esc(q)}”. Try a different word, or clear the search.</p>`;
