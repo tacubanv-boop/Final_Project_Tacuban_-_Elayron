@@ -58,6 +58,7 @@
   <h2>A coffee plan for every routine</h2>
   <p class="sub">Pick monthly for flexibility or yearly to save about 16%.</p>
   <div class="toggle" role="group" aria-label="Billing cycle"><button class="on" data-cycle="month">Monthly</button><button data-cycle="year">Yearly</button></div>
+  <div class="myPlan" id="myPlan"></div>
   <div class="planGrid" id="planGrid"></div>
 </section>
 
@@ -76,7 +77,7 @@
 <section class="admin" id="admin" aria-label="Admin dashboard">
   <div class="aTop"><h2>Admin dashboard</h2><span id="aClock"></span></div>
   <p class="alert" id="rushBar" role="alert" hidden></p>
-  <div class="tabs" role="group" aria-label="Dashboard sections"><button data-tab="overview" class="on">Overview</button><button data-tab="products">Products</button><button data-tab="orders">Orders</button><button data-tab="stats"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 20v-6M12 20V5M19 20v-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Statistics</button></div>
+  <div class="tabs" role="group" aria-label="Dashboard sections"><button data-tab="overview" class="on">Overview</button><button data-tab="products">Products</button><button data-tab="orders">Orders</button><button data-tab="stats"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 20v-6M12 20V5M19 20v-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Statistics</button><button data-tab="subs">Subscribers</button><button data-tab="reviews">Reviews</button></div>
   <div id="aBody"></div>
 </section>
 <footer>© <span id="yr"></span> Blissful Coffee. Secure, simple, seamless.</footer>
@@ -165,7 +166,11 @@
     <label><input type="radio" name="ppay" value="E-wallet"> E-wallet <small data-st="E-wallet"></small></label>
   </fieldset>
   <div id="ppSlot"></div>
+  <label class="chk"><input type="checkbox" id="ppRenew" checked><span>Renew automatically. We charge the same account on the renewal date. Turn it off or cancel any time in Plans.</span></label>
   <button class="btn full" type="button" id="ppGo" disabled>Pay</button></div></dialog>
+<dialog id="planCancel" aria-label="Cancel plan"><div class="authBox"><button class="x" onclick="this.closest('dialog').close()" aria-label="Close">×</button><h2 id="pcTitle">Cancel plan</h2><div id="pcBody"></div>
+  <button class="btn line full" type="button" id="pcStop">Stop renewing</button>
+  <button class="btn danger full" type="button" id="pcNow">Cancel now</button></div></dialog>
 <dialog id="revs" aria-label="Customer reviews"><div class="authBox"><button class="x" onclick="this.closest('dialog').close()" aria-label="Close">×</button><h2>Customer reviews</h2><div id="revTop"></div><div id="revList"></div></div></dialog>
 <dialog id="rate" aria-label="Rate product"><form id="rateForm" class="authBox" novalidate><button class="x" type="button" onclick="this.closest('dialog').close()" aria-label="Close">×</button><h2 id="rateTitle">Rate</h2>
   <fieldset class="pay"><legend>Your rating</legend>
@@ -176,7 +181,7 @@
     <label><input type="radio" name="stars" value="1"> <span class="stars">★☆☆☆☆</span> Poor</label>
   </fieldset>
   <label>Comment (optional)<input name="text" maxlength="160" placeholder="What did you think?"></label>
-  <p class="err" id="rateErr" role="alert"></p><button class="btn full" type="submit">Submit rating</button></form></dialog>
+  <p class="err" id="rateErr" role="alert"></p><button class="btn full" type="submit" id="rateGo">Submit rating</button></form></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="script.js"></script>
 <script src="payments.js"></script>

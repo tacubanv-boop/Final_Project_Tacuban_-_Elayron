@@ -59,11 +59,26 @@ const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', per: 'day', 
 const save = () => put('bc-cart', state.cart);
 const dayKey = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 const endOf = (t, cy) => { const d = new Date(t); cy === 'year' ? d.setFullYear(d.getFullYear() + 1) : d.setMonth(d.getMonth() + 1); return d.getTime(); };
+/* A plan record is one paid period. `end` is set when it stops early (cancelled or upgraded). */
+const recEnd = o => o.end ?? o.to;
+const subKey = o => o.sid || o.user + '|' + o.at;
+const subsOf = u => load('bc-subs', []).filter(o => o.user === u);
+const lastIn = (subs, u) => subs.filter(o => o.user === u && recEnd(o) > o.from).reduce((a, b) => !a || recEnd(b) >= recEnd(a) ? b : a, null);
+const lastOf = u => lastIn(load('bc-subs', []), u);
 const planOf = () => {
   if (!(state.user && state.user.role === 'customer')) return null;
-  const now = Date.now(), o = load('bc-subs', []).filter(o => o.user === state.user.name && o.from <= now && o.to > now).pop();
+  const now = Date.now(), o = subsOf(state.user.name).filter(o => o.from <= now && recEnd(o) > now).pop();
   return o ? { ...PLANS.find(p => p.id === o.id), ...o } : null;
 };
+const planHistoryHtml = () => {
+  const l = subsOf(state.user.name).slice().reverse();
+  return l.length ? l.map(o => { const p = PLANS.find(x => x.id === o.id) || { name: o.id };
+    return `<div class="li"><span>${esc(p.name)} plan · ${o.cycle === 'year' ? 'yearly' : 'monthly'}${o.kind ? ' · ' + o.kind.toLowerCase() : ''}<br><small>${fmt(o.at)}${o.credit ? ' · credit −' + peso(o.credit) : ''}${o.refund ? ' · refunded ' + peso(o.refund) : ''}${o.cancelled ? ' · cancelled' : o.upgradedTo ? ' · upgraded' : ''}</small></span><b>${peso(o.price)}</b></div>`; }).join('') : '<p>No plan payments yet.</p>';
+};
+/* Orders keep product ids in `lines`, so ratings and stats survive a product rename. Older orders are filled in once at start-up. */
+const parseItems = s => String(s || '').split(/, (?=\d+× )/).map(x => { const m = x.match(/^(\d+)× (.+)$/); if (!m) return null;
+  const p = state.menu.concat(MENU, EARLY).find(i => i.name === m[2]); return { id: p ? p.id : 'n:' + m[2], name: m[2], qty: +m[1] }; }).filter(Boolean);
+const linesOf = o => o.lines || parseItems(o.items);
 function calc() {
   const sub = state.cart.reduce((t, i) => t + i.price * i.qty, 0), p = planOf(), food = state.cart;
   let free = 0, pct = 0;
@@ -92,10 +107,10 @@ function loyalty() {
 const disc = sub => state.user && state.user.role === 'customer' && sub > VOUCHER && loyalty().have && $('#useV').checked ? VOUCHER : 0;
 function renderProfile() {
   const u = load('bc-users', {})[state.user.name] || {}, { mine, spent, pts, have } = loyalty(), l = myAddrs(), a = l.find(x => x.def) || l[0], into = pts % EVERY, pl = planOf();
-  $('#profBody').innerHTML = `<div class="ord"><b>${esc(state.user.name)}</b><small>Email: ${esc(u.mail || '—')}<br>Member since: ${u.since ? new Date(u.since).toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }) : '—'}<br>Plan: ${pl ? `${pl.name} until ${fmt(pl.to)}` : 'none'}<br>Address: ${a ? `${esc(a.label)}, ${esc(a.street)}, ${esc(a.area)}` : 'none saved yet'}</small></div>
+  $('#profBody').innerHTML = `<div class="ord"><b>${esc(state.user.name)}</b><small>Email: ${esc(u.mail || '—')}<br>Member since: ${u.since ? new Date(u.since).toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }) : '—'}<br>Plan: ${pl ? `${pl.name} until ${fmt(recEnd(lastOf(state.user.name)))}, ${lastOf(state.user.name).renew ? 'renews automatically' : 'not renewing'}` : 'none'}<br>Address: ${a ? `${esc(a.label)}, ${esc(a.street)}, ${esc(a.area)}` : 'none saved yet'}</small></div>
     <div class="stats"><div class="stat">Orders<b>${mine.length}</b></div><div class="stat">Total spent<b>${peso(spent)}</b><small>completed orders</small></div><div class="stat">Vouchers<b>${have}</b><small>${peso(VOUCHER)} each</small></div></div>
     <div class="ord"><b>Rewards</b><progress value="${into}" max="${EVERY}"></progress><small>Spend ${peso(Math.ceil(EVERY - into))} more on completed orders to earn a ${peso(VOUCHER)} voucher. ${have ? `You have ${have} to use at checkout.` : ''}</small></div>
-    <h3>Purchase history</h3>${mine.length ? mine.slice().reverse().map(o => `<div class="li"><span>${o.id} · ${fmt(o.placedAt)}<br><small>${esc(o.items)}${o.voucher ? ' · voucher −' + peso(o.voucher) : ''}</small></span><span>${badge(statusOf(o))} <b>${peso(o.total)}</b></span></div>`).join('') : '<p>No purchases yet.</p>'}`;
+    <h3>Purchase history</h3>${mine.length ? mine.slice().reverse().map(o => `<div class="li"><span>${o.id} · ${fmt(o.placedAt)}<br><small>${esc(o.items)}${o.voucher ? ' · voucher −' + peso(o.voucher) : ''}</small></span><span>${badge(statusOf(o))} <b>${peso(o.total)}</b></span></div>`).join('') : '<p>No purchases yet.</p>'}<h3>Plan payments</h3>${planHistoryHtml()}`;
 }
 function saveAddr(e) {
   e.preventDefault();
@@ -123,7 +138,7 @@ function renderMenu() {
   const q = state.q.trim().toLowerCase();
   const list = state.menu.concat((planOf() || {}).early ? EARLY : []).filter(i => (state.cat === 'all' || i.cat === state.cat) && ((i.name + (i.desc || '')).toLowerCase().includes(q)));
   $('#grid').innerHTML = list.length ? list.map(i => `
-    <article class="card ${i.cat}"><div class="art" aria-hidden="true">${i.icon}</div>
+    <article class="card ${i.cat}" data-pid="${esc(i.id)}"><div class="art" aria-hidden="true">${i.icon}</div>
       <div class="in"><h3>${esc(i.name)}</h3><p>${esc(i.desc || 'Made fresh to order.')}</p>
       <div class="buy"><b>${peso(i.price)}</b><button data-add="${i.id}" aria-label="Add ${esc(i.name)} to order">Add</button></div></div></article>`).join('')
     : `<p class="none">No matches for “${esc(q)}”. Try a different word, or clear the search.</p>`;
@@ -131,16 +146,19 @@ function renderMenu() {
 
 /* Plans */
 function renderPlans() {
-  const yearly = state.cycle === 'year', cur = planOf(), ci = cur ? PLANS.findIndex(x => x.id === cur.id) : -1;
+  const yearly = state.cycle === 'year', cur = planOf(), ci = cur ? PLANS.findIndex(x => x.id === cur.id) : -1, last = cur ? lastOf(state.user.name) : null, end = last ? recEnd(last) : 0;
+  $('#myPlan').innerHTML = cur ? `<div><b>Your ${cur.name} plan</b><br><small>${last.renew ? `Renews automatically on ${fmt(end)} for ${peso(last.cycle === 'year' ? cur.y : cur.m)}.` : `Active until ${fmt(end)}. It will not renew.`}${last.renewFailed ? ' Auto-renew stopped because no payment account was available.' : ''}</small></div>
+    <div class="row"><label class="sw"><input type="checkbox" id="autoRenew"${last.renew ? ' checked' : ''}> Auto-renew</label><button class="btn alt" data-pcancel="1">Cancel plan…</button></div>` : '';
   $('#planGrid').innerHTML = PLANS.map((p, i) => `
     <article class="plan ${p.id}"><h3>${p.name} plan${i === ci ? ' · Yours' : ''}</h3>
       <div class="price">${peso(yearly ? p.y : p.m)}<small> / ${yearly ? 'year' : 'month'}</small></div>
-      <ul>${perks(p).map(x => `<li>${x}</li>`).join('')}</ul>${i === ci ? `<small>Active until ${fmt(cur.to)}</small>` : ''}
-      <button class="btn" data-plan="${p.id}"${i < ci ? ' disabled' : ''}>${i < ci ? 'Lower plan' : i === ci ? `Renew ${p.name}` : cur ? `Upgrade to ${p.name}` : `Choose ${p.name}`}</button></article>`).join('');
+      <ul>${perks(p).map(x => `<li>${x}</li>`).join('')}</ul>${i === ci ? `<small>Active until ${fmt(end)}</small>` : ''}
+      <button class="btn" data-plan="${p.id}"${i < ci || (i === ci && last.renew) ? ' disabled' : ''}>${i < ci ? 'Lower plan' : i === ci ? (last.renew ? 'Auto-renews' : `Renew ${p.name}`) : cur ? `Upgrade to ${p.name}` : `Choose ${p.name}`}</button></article>`).join('');
 }
 
 /* Cart */
 function renderCart() {
+  if (!(planOf() || {}).early) state.cart = state.cart.filter(i => !EARLY.some(e => e.id === i.id));
   const n = state.cart.reduce((s, i) => s + i.qty, 0);
   const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
   $('#cartCount').textContent = n;
@@ -245,35 +263,49 @@ const back = (k, i, p) => {
 const lab = (k, p) => new Date(k).toLocaleDateString('en-PH', { timeZone: 'UTC', ...(p === 'year' ? { year: 'numeric' } : p === 'month' ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' }) });
 function statsHtml(orders) {
   const per = state.per, [name, now, N] = PER[per], cur = bucket(Date.now(), per);
-  const live = orders.filter(o => o.placedAt && statusOf(o) !== 'Cancelled'), sum = {};
-  live.forEach(o => { const s = sum[bucket(o.placedAt, per)] ||= { rev: 0, n: 0 }; s.rev += o.total; s.n++; });
-  const val = k => sum[k] || { rev: 0, n: 0 }, keys = Array.from({ length: N }, (_, i) => back(cur, N - 1 - i, per));
-  const max = Math.max(1, ...keys.map(k => val(k).rev)), c = val(cur);
+  const live = orders.filter(o => o.placedAt && statusOf(o) !== 'Cancelled'), subs = load('bc-subs', []), sum = {};
+  const cell = k => sum[k] ||= { rev: 0, n: 0, plan: 0, pn: 0, ref: 0 };
+  live.forEach(o => { const s = cell(bucket(o.placedAt, per)); s.rev += o.total; s.n++; });
+  subs.forEach(o => {
+    const s = cell(bucket(o.at, per)); s.plan += o.price; if (o.price) s.pn++;
+    if (o.refund) cell(bucket(o.refundAt || o.end || o.at, per)).ref += o.refund;
+  });
+  const zero = { rev: 0, n: 0, plan: 0, pn: 0, ref: 0 }, val = k => sum[k] || zero, net = v => v.rev + v.plan - v.ref;
+  const keys = Array.from({ length: N }, (_, i) => back(cur, N - 1 - i, per));
+  const max = Math.max(1, ...keys.map(k => val(k).rev + val(k).plan)), c = val(cur);
   const cancelled = orders.filter(o => o.placedAt && statusOf(o) === 'Cancelled' && bucket(o.placedAt, per) === cur).length;
   const tally = {};
-  live.filter(o => bucket(o.placedAt, per) === cur).forEach(o => o.items.split(/, (?=\d+× )/).forEach(s => { const m = s.match(/^(\d+)× (.+)$/); if (m) tally[m[2]] = (tally[m[2]] || 0) + +m[1]; }));
+  live.filter(o => bucket(o.placedAt, per) === cur).forEach(o => linesOf(o).forEach(l => { const n = (state.menu.concat(EARLY).find(m => m.id === l.id) || {}).name || l.name; tally[n] = (tally[n] || 0) + l.qty; }));
   const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const stat = (t, v) => `<div class="stat">${t}<b>${v}</b><small>${now}</small></div>`;
-  return `<p class="tip">Revenue excludes cancelled orders. Days and weeks follow Philippine time; weeks start on Monday.</p>
+  const ps = {}, row = id => ps[id] ||= { n: 0, amt: 0, ref: 0 };
+  subs.forEach(o => {
+    if (o.price && bucket(o.at, per) === cur) { const x = row(o.id); x.n++; x.amt += o.price; }
+    if (o.refund && bucket(o.refundAt || o.end || o.at, per) === cur) row(o.id).ref += o.refund;
+  });
+  const stat = (t, v, extra) => `<div class="stat">${t}<b>${v}</b><small>${now}${extra ? ' · ' + extra : ''}</small></div>`;
+  return `<p class="tip">Revenue = orders (excluding cancelled) + plan payments − refunds. Plan payments count on the day they were charged and refunds on the day they were given. Days and weeks follow Philippine time; weeks start on Monday.</p>
     <div class="tabs" role="group" aria-label="Period">${Object.entries(PER).map(([k, v]) => `<button data-per="${k}" class="${k === per ? 'on' : ''}" aria-pressed="${k === per}">${v[0]}</button>`).join('')}</div>
-    <div class="stats">${stat('Revenue', peso(c.rev))}${stat('Orders', c.n)}${stat('Average order', peso(c.n ? Math.round(c.rev / c.n) : 0))}${stat('Cancelled', cancelled)}</div>
-    <div class="tw"><h3>${name} revenue</h3><div class="chart" role="img" aria-label="${name} revenue bar chart, details in the table below">${keys.map(k => `<div class="bar${k === cur ? ' cur' : ''}" title="${lab(k, per)}: ${peso(val(k).rev)}"><div class="fill"><i style="height:${val(k).rev / max * 100}%"></i></div><small>${lab(k, per)}</small></div>`).join('')}</div></div>
-    <div class="tw gap"><table><thead><tr><th>Period</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>${keys.slice().reverse().map(k => `<tr><td>${per === 'week' ? 'Week of ' : ''}${lab(k, per)}</td><td>${val(k).n}</td><td>${peso(val(k).rev)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="stats">${stat('Revenue', peso(net(c)))}${stat('Orders', c.n)}${stat('Average order', peso(c.n ? Math.round(c.rev / c.n) : 0))}${stat('Cancelled orders', cancelled)}${stat('Plan payments', peso(c.plan), `${c.pn} payment${c.pn === 1 ? '' : 's'}`)}${stat('Refunds', peso(c.ref))}</div>
+    <div class="tw"><h3>${name} revenue</h3><p class="key"><span><i></i>Orders</span><span><i class="pl"></i>Plan payments</span></p><div class="chart" role="img" aria-label="${name} revenue bar chart, details in the table below">${keys.map(k => { const v = val(k); return `<div class="bar${k === cur ? ' cur' : ''}" title="${lab(k, per)}: orders ${peso(v.rev)}, plans ${peso(v.plan)}, refunds ${peso(v.ref)}"><div class="fill"><i style="height:${v.rev / max * 100}%"></i>${v.plan ? `<i class="pl" style="bottom:${v.rev / max * 100}%;height:${v.plan / max * 100}%"></i>` : ''}</div><small>${lab(k, per)}</small></div>`; }).join('')}</div></div>
+    <div class="tw gap"><table><thead><tr><th>Period</th><th>Orders</th><th>Order revenue</th><th>Plan payments</th><th>Refunds</th><th>Net revenue</th></tr></thead><tbody>${keys.slice().reverse().map(k => { const v = val(k); return `<tr><td>${per === 'week' ? 'Week of ' : ''}${lab(k, per)}</td><td>${v.n}</td><td>${peso(v.rev)}</td><td>${peso(v.plan)}</td><td>${v.ref ? '−' + peso(v.ref) : peso(0)}</td><td><b>${peso(net(v))}</b></td></tr>`; }).join('')}</tbody></table></div>
+    <div class="tw gap"><h3>Plans: ${now.toLowerCase()}</h3>${Object.keys(ps).length ? `<table><thead><tr><th>Plan</th><th>Payments</th><th>Collected</th><th>Refunded</th></tr></thead><tbody>${PLANS.filter(p => ps[p.id]).map(p => `<tr><td>${p.name}</td><td>${ps[p.id].n}</td><td>${peso(ps[p.id].amt)}</td><td>${peso(ps[p.id].ref)}</td></tr>`).join('')}</tbody></table>` : '<p>No plan payments or refunds in this period yet.</p>'}</div>
     <div class="tw gap"><h3>Best sellers: ${now.toLowerCase()}</h3>${top.length ? `<table><thead><tr><th>Item</th><th>Sold</th></tr></thead><tbody>${top.map(([n, q]) => `<tr><td>${esc(n)}</td><td>${q}</td></tr>`).join('')}</tbody></table>` : '<p>No sales in this period yet.</p>'}</div>`;
 }
 function renderAdmin() {
-  const orders = load('bc-orders', []), users = load('bc-users', {});
-  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((t, o) => t + o.total, 0) + load('bc-subs', []).reduce((t, o) => t + o.price, 0);
+  const orders = load('bc-orders', []), users = load('bc-users', {}), subs = load('bc-subs', []), at = Date.now();
+  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((t, o) => t + o.total, 0) + subs.reduce((t, o) => t + o.price - (o.refund || 0), 0);
+  const activeSubs = subs.filter(o => o.from <= at && recEnd(o) > at).length;
   const count = st => orders.filter(o => statusOf(o) === st).length;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
   let html = '';
   if (state.tab === 'overview') {
     const rush = orders.filter(o => active(o) && o.fresh).sort((a, b) => (b.prio || 0) - (a.prio || 0) || dueOf(a) - dueOf(b));
     html = `<div class="stats">
-      <div class="stat">Revenue (excl. cancelled)<b>${peso(rev)}</b></div>
+      <div class="stat">Revenue<b>${peso(rev)}</b><small>excl. cancelled orders, net of refunds</small></div>
       <div class="stat">Orders<b>${orders.length}</b></div>
       <div class="stat">Active products<b>${state.menu.length}</b></div>
-      <div class="stat">Customers<b>${Object.keys(users).length}</b></div></div>
+      <div class="stat">Customers<b>${Object.keys(users).length}</b></div>
+      <div class="stat">Active plans<b>${activeSubs}</b></div></div>
       <p class="tip">Select a status to see which customers have orders in it. Delivered goes up each time an order is marked Completed.</p>
       <div class="stats">${STATUSES.map(st => `<button class="stat statBtn ${state.view === st ? 'sel' : ''}" data-view="${st}" aria-pressed="${state.view === st}">${badge(st)}<b>${count(st)}</b></button>`).join('')}
       <div class="stat">${badge('Delivered')}<b>${count('Completed')}</b></div></div>
@@ -285,15 +317,30 @@ function renderAdmin() {
       <select name="cat" aria-label="Category"><option value="coffee">Coffee</option><option value="pastry">Pastry</option><option value="tea">Tea</option></select>
       <input name="price" type="number" min="1" step="1" placeholder="Price in ₱" required aria-label="Price in pesos"><button class="btn" type="submit">Add product</button></form>
       <div class="tw"><table><thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Serve within</th><th></th></tr></thead><tbody>${state.menu.map(p => `
-      <tr><td>${esc(p.name)}</td><td>${p.cat}</td><td>${peso(p.price)}</td><td>${freshOf(p)} min</td><td><button class="mini del" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+      <tr><td>${esc(p.name)}</td><td>${p.cat}</td><td>${peso(p.price)}</td><td>${freshOf(p)} min</td><td><button class="mini" data-rename="${esc(p.id)}">Rename</button> <button class="mini del" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
   } else if (state.tab === 'stats') {
     html = statsHtml(orders);
+  } else if (state.tab === 'subs') {
+    html = subsHtml();
+  } else if (state.tab === 'reviews') {
+    html = revAdminHtml();
   } else {
     const key = o => active(o) ? (dueOf(o) || 9e15) : 9e15 + 1;
     const sorted = orders.slice().sort((a, b) => (active(a) && active(b) && (b.prio || 0) - (a.prio || 0)) || key(a) - key(b) || (b.placedAt || 0) - (a.placedAt || 0));
     html = `<p class="tip">In-progress orders with a freshness timer are listed first, soonest deadline on top.</p><div class="tw">${tableRows(sorted, true)}</div>`;
   }
-  $('#aBody').innerHTML = html; tick();
+  $('#aBody').innerHTML = html;
+  document.querySelectorAll('#aBody .chart').forEach(c => { const w = c.closest('.tw'); if (w) w.scrollLeft = w.scrollWidth; });   /* open on the latest period */
+  tick();
+}
+function renameProduct(id) {
+  const p = state.menu.find(m => m.id === id); if (!p) return;
+  const n = (prompt('New name for this product', p.name) || '').trim();
+  if (!n || n === p.name) return;
+  if (state.menu.some(m => m !== p && m.name.toLowerCase() === n.toLowerCase())) return toast('Another product already uses that name.');
+  const old = p.name; p.name = n; state.cart.forEach(i => { if (i.id === id) i.name = n; });
+  put('bc-menu', state.menu); renderAdmin(); renderMenu(); renderRevs(); renderCart();
+  toast(`${old} is now ${n}. Its ratings stay with it.`);
 }
 /* Live clock, freshness countdowns and the urgent-delivery banner */
 function tick() {
@@ -308,7 +355,7 @@ function tick() {
   const urgent = live.filter(o => dueOf(o) - now <= rushAt(o)), bar = $('#rushBar');
   bar.hidden = !live.length;
   bar.className = 'alert ' + (urgent.length ? 'urgent' : 'calm');
-  bar.textContent = urgent.length
+  bar.textContent = !live.length ? '' : urgent.length
     ? `Serve or deliver now: ${urgent.map(o => `${o.id} for ${o.user} (${dueOf(o) < now ? 'overdue' : 'due in ' + fmtMs(dueOf(o) - now)})`).join(', ')}. Drinks go cold and pastries lose their warmth.`
     : `${live.length} fresh order${live.length === 1 ? '' : 's'} in progress. Next deadline in ${fmtMs(dueOf(live[0]) - now)}.`;
   document.title = (urgent.length ? `(${urgent.length}) ` : '') + 'Blissful Coffee – every cup tells a story';
@@ -370,6 +417,7 @@ document.addEventListener('click', e => {
   else if (d.view) { state.view = state.view === d.view ? null : d.view; renderAdmin(); }
   else if (d.per) { state.per = d.per; renderAdmin(); }
   else if (d.cancel) cancelOrder(d.cancel);
+  else if (d.rename) renameProduct(d.rename);
   else if (d.adef || d.adel) {
     const id = d.adef || d.adel, n = myAddrs().filter(x => x.id !== d.adel);
     if (d.adel && !confirm('Delete?')) return;
@@ -440,7 +488,7 @@ $('#checkout').onclick = () => {
   const now = Date.now();
   orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, voucher: off, free: c.free, pct: c.pct, prio: c.p ? c.p.prio : 0, rw: c.p ? c.p.r : 1, pay: how, status: 'Pending',
     placedAt: now, log: [{ s: 'Pending', t: now }], fresh: base < 999 ? base + extra : null, extra, tag,
-    type: food ? type : 'Plan only', addr, items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
+    type: food ? type : 'Plan only', addr, items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', '), lines: state.cart.map(i => ({ id: i.id, name: i.name, qty: i.qty })) });
   put('bc-orders', orders);
   state.cart = []; state.type = null; $('#useV').checked = false;
   document.querySelectorAll('#drawer input[name=otype]').forEach(r => r.checked = false);
@@ -484,6 +532,12 @@ $('#newsForm').addEventListener('submit', e => {
   e.preventDefault(); toast(`Thanks! Specials are on the way to ${$('#email').value}`); e.target.reset();
 });
 
+(function () {
+  const os = load('bc-orders', []);
+  if (!os.some(o => !o.lines && o.items)) return;
+  os.forEach(o => { if (!o.lines && o.items) o.lines = parseItems(o.items); });
+  put('bc-orders', os);
+})();
 $('#yr').textContent = new Date().getFullYear();
 renderAreas(); renderChips(); renderMenu(); renderPlans(); renderCart(); renderRole(); renderOpen();
 
