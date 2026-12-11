@@ -139,26 +139,6 @@ function renderPlans() {
       <button class="btn" data-plan="${p.id}"${i < ci ? ' disabled' : ''}>${i < ci ? 'Lower plan' : i === ci ? `Renew ${p.name}` : cur ? `Upgrade to ${p.name}` : `Choose ${p.name}`}</button></article>`).join('');
 }
 
-const pd = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'planPay' }));
-let pp;
-function payPlan(p) {
-  const y = state.cycle === 'year', price = y ? p.y : p.m, cur = planOf(), same = cur && cur.id === p.id;
-  const from = same ? Math.max(...load('bc-subs', []).filter(o => o.user === state.user.name).map(o => o.to)) : Date.now(), to = endOf(from, state.cycle);
-  pp = { p, price, from, to, cycle: state.cycle };
-  pd.innerHTML = `<form method="dialog" class="authBox"><button class="x" value="cancel" formnovalidate aria-label="Close">×</button><h2>${p.name} plan</h2>
-    <small>${peso(price)} per ${y ? 'year' : 'month'} · ${same ? 'renews' : 'starts'} ${fmt(from)} · valid until ${fmt(to)}</small>
-    ${$('#drawer fieldset:last-of-type').outerHTML}
-    <button class="btn full" type="submit">Pay ${peso(price)}</button></form>`;
-  pd.showModal();
-}
-pd.addEventListener('submit', e => {
-  if (e.submitter && e.submitter.value === 'cancel') return;
-  const subs = load('bc-subs', []), how = new FormData(e.target).get('pay');
-  subs.push({ user: state.user.name, id: pp.p.id, cycle: pp.cycle, price: pp.price, pay: how, at: Date.now(), from: pp.from, to: pp.to });
-  put('bc-subs', subs); renderPlans(); renderMenu(); renderCart();
-  toast(`Paid ${peso(pp.price)} via ${how}. ${pp.p.name} plan active until ${fmt(pp.to)}.`);
-});
-
 /* Cart */
 function renderCart() {
   const n = state.cart.reduce((s, i) => s + i.qty, 0);
@@ -171,6 +151,7 @@ function renderCart() {
   $('#checkout').disabled = n === 0;
   const fr = Math.min(...state.cart.map(i => i.fresh || 999)), food = fr < 999, del = food && state.type === 'Delivery';
   const L = myAddrs(), pk = pick();
+  $('#codRow').hidden = !del; if (!del && $('#codRow input').checked) $('input[name=pay][value=Card]').checked = true;
   $('#typeBox').hidden = !food; $('#savedBox').hidden = !del || !L.length; $('#addrBox').hidden = !del || pk !== 'new';
   const R = (v, t) => `<label><input type="radio" name="apick" value="${v}"${pk === v ? ' checked' : ''}> ${t}</label>`;
   $('#savedBox').innerHTML = '<legend>Deliver to</legend>' + L.map(a => R(a.id, `<b>${esc(a.label)}</b>${a.def ? ' (default)' : ''} · ${esc(a.street)}, ${esc(a.area)}`)).join('') + R('new', 'New address');
@@ -450,6 +431,7 @@ $('#checkout').onclick = () => {
   }
   err.textContent = '';
   const how = document.querySelector('input[name=pay]:checked').value;
+  if (how !== 'Cash on delivery' && !conns()[how]) return bad(`Connect your ${how} account first (payments icon).`);
   const c = calc(), off = c.v, total = c.total;
   const orders = load('bc-orders', []);
   const cats = new Set(state.cart.map(i => i.cat)), base = Math.min(...state.cart.map(i => i.fresh || 999));

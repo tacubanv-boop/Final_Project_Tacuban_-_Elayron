@@ -139,10 +139,10 @@ select.st{padding:.3rem .5rem;cursor:pointer}
 .mini.del{color:#b3261e;border-color:#b3261e66}
 .addForm{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .addForm input,.addForm select{width:auto;flex:1 1 140px;font:inherit;padding:.6rem;border-radius:8px;border:1px solid #0003}
-#myOrdersBtn,#myAddrBtn,#profileBtn{display:none}
-body[data-role=customer] #myOrdersBtn,body[data-role=customer] #myAddrBtn,body[data-role=customer] #profileBtn{display:inline-block}
-#myAddrBtn svg,#profileBtn svg{display:block}
-#mine,#addrs,#prof{width:min(560px,94vw)}
+#myOrdersBtn,#myAddrBtn,#profileBtn,#payBtn{display:none}
+body[data-role=customer] #myOrdersBtn,body[data-role=customer] #myAddrBtn,body[data-role=customer] #profileBtn,body[data-role=customer] #payBtn{display:inline-block}
+#myAddrBtn svg,#profileBtn svg,#payBtn svg{display:block}
+#mine,#addrs,#prof,#pays{width:min(560px,94vw)}
 #mineList,#addrList{display:grid;gap:1rem;max-height:60vh;overflow:auto}
 .ord{border:1px solid #0002;border-radius:12px;padding:1rem;display:grid;gap:.6rem}
 .oh{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
@@ -167,7 +167,8 @@ td small,.ord small{opacity:.8}
 .addr{border:1px solid #0002;border-radius:10px;padding:.8rem 1rem;display:grid;gap:.6rem}
 .addr label{display:grid;gap:.2rem;font-size:.9rem;font-weight:500}
 .addr select{font:inherit;padding:.65rem 1rem;border-radius:8px;border:1px solid #0003;background:#fff;width:100%}
-.addr small{opacity:.75}.addr .pay label{display:flex;align-items:center}
+.addr small{opacity:.75}.addr .pay label,.authBox .pay label{display:flex;align-items:center}
+.pay label small{margin-left:auto;padding-left:.6rem;text-align:right}
 .tabs svg{vertical-align:-3px;margin-right:.35rem}
 .gap{margin-top:1rem}
 .chart{display:flex;gap:.5rem;height:220px;padding:.8rem 0 .4rem}
