@@ -52,7 +52,7 @@ const PLANS = [
   { id: 'gold', name: 'Gold', m: 699, y: 6999, d: 25, r: 2, prio: 3, early: 1 }
 ];
 const perks = p => ['1 free coffee a day', `${p.d}% off all other items`, `Rewards ${p.r}× faster`, p.prio ? `Priority ordering (level ${p.prio})` : 'Standard queue', ...(p.early ? ['Early access to new drinks'] : [])];
-const EARLY = [{ id: 'sps', name: 'Spanish Latte (new)', cat: 'coffee', price: 150, icon: '🥛', desc: 'Gold early access drink.' }];
+const EARLY = [{ id: 'sps', name: 'Spanish Latte (new)', cat: 'coffee', price: 150, icon: '🥛', desc: 'Gold early access.' }];
 
 const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', per: 'day', view: null, type: null, role: 'customer',
   cart: load('bc-cart', []), menu: load('bc-menu', MENU), user: load('bc-session', null) };
@@ -61,14 +61,11 @@ const dayKey = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Ma
 const endOf = (t, cy) => { const d = new Date(t); cy === 'year' ? d.setFullYear(d.getFullYear() + 1) : d.setMonth(d.getMonth() + 1); return d.getTime(); };
 const planOf = () => {
   if (!(state.user && state.user.role === 'customer')) return null;
-  const now = Date.now(), o = load('bc-orders', []).filter(o => o.user === state.user.name && o.plan && statusOf(o) !== 'Cancelled' && o.plan.from <= now && o.plan.to > now).pop();
-  return o ? { ...PLANS.find(p => p.id === o.plan.id), ...o.plan } : null;
+  const now = Date.now(), o = load('bc-subs', []).filter(o => o.user === state.user.name && o.from <= now && o.to > now).pop();
+  return o ? { ...PLANS.find(p => p.id === o.id), ...o } : null;
 };
-const cartPlan = () => { const c = state.cart.find(i => i.cat === 'plan'), [id, cycle] = c ? c.id.split('-') : []; return c ? { ...PLANS.find(p => p.id === id), cycle } : null; };
-const benefit = () => state.user && state.user.role === 'customer' ? cartPlan() || planOf() : null;
-const lowerThanCurrent = id => { const c = planOf(); return c && PLANS.findIndex(x => x.id === id) < PLANS.findIndex(x => x.id === c.id) ? c : null; };
 function calc() {
-  const sub = state.cart.reduce((t, i) => t + i.price * i.qty, 0), p = benefit(), food = state.cart.filter(i => i.cat !== 'plan');
+  const sub = state.cart.reduce((t, i) => t + i.price * i.qty, 0), p = planOf(), food = state.cart;
   let free = 0, pct = 0;
   if (p && food.length) {
     const cof = Math.min(...food.filter(i => i.cat === 'coffee').map(i => i.price));
@@ -94,10 +91,10 @@ function loyalty() {
 }
 const disc = sub => state.user && state.user.role === 'customer' && sub > VOUCHER && loyalty().have && $('#useV').checked ? VOUCHER : 0;
 function renderProfile() {
-  const u = load('bc-users', {})[state.user.name] || {}, { mine, spent, pts, have } = loyalty(), l = myAddrs(), a = l.find(x => x.def) || l[0], into = pts % EVERY, pl = planOf(), r = pl ? pl.r : 1;
+  const u = load('bc-users', {})[state.user.name] || {}, { mine, spent, pts, have } = loyalty(), l = myAddrs(), a = l.find(x => x.def) || l[0], into = pts % EVERY, pl = planOf();
   $('#profBody').innerHTML = `<div class="ord"><b>${esc(state.user.name)}</b><small>Email: ${esc(u.mail || '—')}<br>Member since: ${u.since ? new Date(u.since).toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }) : '—'}<br>Plan: ${pl ? `${pl.name} until ${fmt(pl.to)}` : 'none'}<br>Address: ${a ? `${esc(a.label)}, ${esc(a.street)}, ${esc(a.area)}` : 'none saved yet'}</small></div>
     <div class="stats"><div class="stat">Orders<b>${mine.length}</b></div><div class="stat">Total spent<b>${peso(spent)}</b><small>completed orders</small></div><div class="stat">Vouchers<b>${have}</b><small>${peso(VOUCHER)} each</small></div></div>
-    <div class="ord"><b>Rewards</b><progress value="${into}" max="${EVERY}"></progress><small>Spend ${peso(Math.ceil((EVERY - into) / r))} more on completed orders to earn a ${peso(VOUCHER)} voucher. ${have ? `You have ${have} to use at checkout.` : ''}</small></div>
+    <div class="ord"><b>Rewards</b><progress value="${into}" max="${EVERY}"></progress><small>Spend ${peso(Math.ceil(EVERY - into))} more on completed orders to earn a ${peso(VOUCHER)} voucher. ${have ? `You have ${have} to use at checkout.` : ''}</small></div>
     <h3>Purchase history</h3>${mine.length ? mine.slice().reverse().map(o => `<div class="li"><span>${o.id} · ${fmt(o.placedAt)}<br><small>${esc(o.items)}${o.voucher ? ' · voucher −' + peso(o.voucher) : ''}</small></span><span>${badge(statusOf(o))} <b>${peso(o.total)}</b></span></div>`).join('') : '<p>No purchases yet.</p>'}`;
 }
 function saveAddr(e) {
@@ -139,8 +136,28 @@ function renderPlans() {
     <article class="plan ${p.id}"><h3>${p.name} plan${i === ci ? ' · Yours' : ''}</h3>
       <div class="price">${peso(yearly ? p.y : p.m)}<small> / ${yearly ? 'year' : 'month'}</small></div>
       <ul>${perks(p).map(x => `<li>${x}</li>`).join('')}</ul>${i === ci ? `<small>Active until ${fmt(cur.to)}</small>` : ''}
-      <button class="btn" data-plan="${p.id}"${i < ci ? ' disabled' : ''}>${i < ci ? `Lower than ${cur.name}` : i === ci ? `Renew ${p.name}` : cur ? `Upgrade to ${p.name}` : `Choose ${p.name}`}</button></article>`).join('');
+      <button class="btn" data-plan="${p.id}"${i < ci ? ' disabled' : ''}>${i < ci ? 'Lower plan' : i === ci ? `Renew ${p.name}` : cur ? `Upgrade to ${p.name}` : `Choose ${p.name}`}</button></article>`).join('');
 }
+
+const pd = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'planPay' }));
+let pp;
+function payPlan(p) {
+  const y = state.cycle === 'year', price = y ? p.y : p.m, cur = planOf(), same = cur && cur.id === p.id;
+  const from = same ? Math.max(...load('bc-subs', []).filter(o => o.user === state.user.name).map(o => o.to)) : Date.now(), to = endOf(from, state.cycle);
+  pp = { p, price, from, to, cycle: state.cycle };
+  pd.innerHTML = `<form method="dialog" class="authBox"><button class="x" value="cancel" formnovalidate aria-label="Close">×</button><h2>${p.name} plan</h2>
+    <small>${peso(price)} per ${y ? 'year' : 'month'} · ${same ? 'renews' : 'starts'} ${fmt(from)} · valid until ${fmt(to)}</small>
+    ${$('#drawer fieldset:last-of-type').outerHTML}
+    <button class="btn full" type="submit">Pay ${peso(price)}</button></form>`;
+  pd.showModal();
+}
+pd.addEventListener('submit', e => {
+  if (e.submitter && e.submitter.value === 'cancel') return;
+  const subs = load('bc-subs', []), how = new FormData(e.target).get('pay');
+  subs.push({ user: state.user.name, id: pp.p.id, cycle: pp.cycle, price: pp.price, pay: how, at: Date.now(), from: pp.from, to: pp.to });
+  put('bc-subs', subs); renderPlans(); renderMenu(); renderCart();
+  toast(`Paid ${peso(pp.price)} via ${how}. ${pp.p.name} plan active until ${fmt(pp.to)}.`);
+});
 
 /* Cart */
 function renderCart() {
@@ -161,7 +178,7 @@ function renderCart() {
   $('#cartList').innerHTML = state.cart.map(i => `
     <li class="li"><span>${esc(i.name)}<br><small>${peso(i.price)}</small></span>
     <button data-dec="${i.id}" aria-label="Remove one ${esc(i.name)}">−</button><b>${i.qty}</b>
-    <button data-inc="${i.id}" aria-label="Add one ${esc(i.name)}">+</button></li>`).join('') + [['Free coffee', c.free], [`${c.p && c.p.name} plan ${c.p && c.p.d}% off`, c.pct]].filter(x => x[1]).map(x => `<li class="li"><span>${x[0]}</span><b>−${peso(x[1])}</b></li>`).join('');
+    <button data-inc="${i.id}" aria-label="Add one ${esc(i.name)}">+</button></li>`).join('') + [['Free coffee', c.free], ['Plan discount', c.pct]].filter(x => x[1]).map(x => `<li class="li"><span>${x[0]}</span><b>−${peso(x[1])}</b></li>`).join('');
   save();
 }
 function addItem(id, name, price, cat, fresh) {
@@ -265,7 +282,7 @@ function statsHtml(orders) {
 }
 function renderAdmin() {
   const orders = load('bc-orders', []), users = load('bc-users', {});
-  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((t, o) => t + o.total, 0);
+  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((t, o) => t + o.total, 0) + load('bc-subs', []).reduce((t, o) => t + o.price, 0);
   const count = st => orders.filter(o => statusOf(o) === st).length;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
   let html = '';
@@ -337,7 +354,7 @@ function cancelOrder(id) {
   if (statusOf(o) !== 'Pending') { renderMine(); return toast('Too late: this order is already being prepared and can’t be cancelled.'); }
   if (!confirm(`Cancel order ${id}?`)) return;
   setStatus(o, 'Cancelled'); put('bc-orders', orders);
-  renderMine(); renderPlans(); renderMenu(); renderCart(); toast(`${id} cancelled`);
+  renderMine(); toast(`${id} cancelled`);
 }
 
 /* Opening hours (Philippine time) */
@@ -356,10 +373,7 @@ document.addEventListener('click', e => {
   else if (d.add) { if (!requireCustomer()) return; const i = state.menu.concat(EARLY).find(m => m.id === d.add); addItem(i.id, i.name, i.price, i.cat, freshOf(i)); }
   else if (d.plan) {
     if (!requireCustomer()) return;
-    const p = PLANS.find(x => x.id === d.plan), y = state.cycle === 'year', lo = lowerThanCurrent(p.id);
-    if (lo) return toast(`Your ${lo.name} plan is active until ${fmt(lo.to)}.`);
-    state.cart = state.cart.filter(i => i.cat !== 'plan');
-    addItem(`${p.id}-${state.cycle}`, `${p.name} plan (${y ? 'yearly' : 'monthly'})`, y ? p.y : p.m, 'plan', null);
+    payPlan(PLANS.find(x => x.id === d.plan));
   }
   else if (d.cycle) {
     state.cycle = d.cycle; renderPlans();
@@ -367,7 +381,6 @@ document.addEventListener('click', e => {
   }
   else if (d.inc || d.dec) {
     const it = state.cart.find(i => i.id === (d.inc || d.dec));
-    if (it.cat === 'plan' && d.inc) return;
     it.qty += d.inc ? 1 : -1;
     if (it.qty < 1) state.cart = state.cart.filter(i => i !== it);
     renderCart();
@@ -419,7 +432,6 @@ $('#checkout').onclick = () => {
   if (!requireCustomer()) return;
   const err = $('#orderErr'), g = n => $(`#drawer [name=${n}]`).value.trim();
   const bad = (m, n) => { err.textContent = m; const el = $(n ? `#drawer [name=${n}]` : '#drawer [name=otype]'); if (el) el.focus(); };
-  const cp = cartPlan();
   const food = state.cart.some(i => i.fresh);
   let type = null, addr = null;
   if (food) {
@@ -438,23 +450,21 @@ $('#checkout').onclick = () => {
   }
   err.textContent = '';
   const how = document.querySelector('input[name=pay]:checked').value;
-  const c = calc(), off = c.v, total = c.total, cur = planOf();
+  const c = calc(), off = c.v, total = c.total;
   const orders = load('bc-orders', []);
   const cats = new Set(state.cart.map(i => i.cat)), base = Math.min(...state.cart.map(i => i.fresh || 999));
   const extra = type === 'Delivery' ? DELIVERY_EXTRA : 0;
   const tag = [c.p && c.p.prio ? `Priority level ${c.p.prio}` : '', cats.has('coffee') || cats.has('tea') ? 'Drinks: serve or deliver immediately' : '', cats.has('pastry') ? 'Pastry: keep hot and fresh' : '', extra ? `Delivery: +${extra} min travel` : ''].filter(Boolean).join(' · ');
   const now = Date.now();
-  let plan = null;
-  if (cp) { const from = cur && cur.id === cp.id ? Math.max(cur.to, ...orders.filter(o => o.user === state.user.name && o.plan && o.plan.id === cp.id && statusOf(o) !== 'Cancelled').map(o => o.plan.to)) : now; plan = { id: cp.id, cycle: cp.cycle, from, to: endOf(from, cp.cycle) }; }
-  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, voucher: off, free: c.free, pct: c.pct, prio: c.p ? c.p.prio : 0, rw: c.p ? c.p.r : 1, plan, pay: how, status: 'Pending',
+  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, voucher: off, free: c.free, pct: c.pct, prio: c.p ? c.p.prio : 0, rw: c.p ? c.p.r : 1, pay: how, status: 'Pending',
     placedAt: now, log: [{ s: 'Pending', t: now }], fresh: base < 999 ? base + extra : null, extra, tag,
     type: food ? type : 'Plan only', addr, items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
   put('bc-orders', orders);
   state.cart = []; state.type = null; $('#useV').checked = false;
   document.querySelectorAll('#drawer input[name=otype]').forEach(r => r.checked = false);
   document.querySelectorAll('#addrBox input,#addrBox select').forEach(f => f.value = '');
-  renderCart(); renderPlans(); renderMenu(); toggleDrawer(false);
-  toast(`Order placed: ${peso(total)} via ${how}.${plan ? ' Plan active.' : ''} Track it in My orders.`);
+  renderCart(); toggleDrawer(false);
+  toast(`Order placed: ${peso(total)} via ${how}. Track it in My orders.`);
 };
 $('#signInBtn').onclick = () => {
   if (state.user) {
@@ -509,7 +519,7 @@ window.addEventListener('storage', e => {
     const o = now.find(x => x.user === state.user.name && was.some(w => w.id === x.id && statusOf(w) !== statusOf(x)));
     if (o) toast(`${o.id} is now ${statusOf(o)}`);
     if ($('#mine').open) renderMine();
-    renderCart(); renderPlans(); renderMenu(); if ($('#prof').open) renderProfile();
+    renderCart(); if ($('#prof').open) renderProfile();
   }
 });
 setInterval(tick, 1000);
