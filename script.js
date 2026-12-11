@@ -7,6 +7,8 @@ const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catc
 
 /* Demo admin account. A real site must check this on a server. */
 const ADMIN = { user: 'admin', pw: 'admin123' };
+const STATUSES = ['Pending', 'Preparing', 'Delivered', 'Completed', 'Cancelled'];
+const statusOf = o => o.status || (o.done ? 'Completed' : 'Pending');
 const ICONS = { coffee: '☕', pastry: '🥐', tea: '🍵' };
 
 const MENU = [
@@ -124,20 +126,23 @@ function renderRole() {
 /* Admin dashboard */
 function renderAdmin() {
   const orders = load('bc-orders', []), users = load('bc-users', {});
-  const rev = orders.reduce((s, o) => s + o.total, 0);
+  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((s, o) => s + o.total, 0);
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  const rows = (list, actions) => list.length ? `<table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th>${actions ? '<th></th>' : ''}</tr></thead><tbody>${list.map(o => `
-    <tr><td>${o.id}</td><td>${esc(o.user)}</td><td>${esc(o.items)}</td><td>${peso(o.total)}</td><td>${esc(o.pay)}</td>
-    <td><span class="st ${o.done ? 'done' : ''}">${o.done ? 'Completed' : 'Pending'}</span></td>
-    ${actions ? `<td>${o.done ? '' : `<button class="mini" data-done="${o.id}">Mark completed</button>`}</td>` : ''}</tr>`).join('')}</tbody></table>`
+  const badge = s => `<span class="st s-${s.toLowerCase()}">${s}</span>`;
+  const rows = (list, edit) => list.length ? `<table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>${list.map(o => {
+    const s = statusOf(o);
+    return `<tr><td>${o.id}</td><td>${esc(o.user)}</td><td>${esc(o.items)}</td><td>${peso(o.total)}</td><td>${esc(o.pay)}</td>
+    <td>${edit ? `<select class="st s-${s.toLowerCase()}" data-status="${o.id}" aria-label="Status of ${o.id}">${STATUSES.map(x => `<option${x === s ? ' selected' : ''}>${x}</option>`).join('')}</select>` : badge(s)}</td></tr>`;
+  }).join('')}</tbody></table>`
     : '<p>No orders yet. Orders placed by customers will appear here.</p>';
   let html = '';
   if (state.tab === 'overview') {
     html = `<div class="stats">
-      <div class="stat">Total revenue<b>${peso(rev)}</b></div>
+      <div class="stat">Revenue (excl. cancelled)<b>${peso(rev)}</b></div>
       <div class="stat">Orders<b>${orders.length}</b></div>
       <div class="stat">Active products<b>${state.menu.length}</b></div>
       <div class="stat">Customers<b>${Object.keys(users).length}</b></div></div>
+      <div class="stats">${STATUSES.map(s => `<div class="stat">${badge(s)}<b>${orders.filter(o => statusOf(o) === s).length}</b></div>`).join('')}</div>
       <div class="tw"><h3>Recent orders</h3>${rows(orders.slice(-5).reverse(), false)}</div>`;
   } else if (state.tab === 'products') {
     html = `<form class="addForm" id="addForm"><input name="name" placeholder="Product name" required aria-label="Product name">
@@ -188,10 +193,12 @@ document.addEventListener('click', e => {
       renderAdmin(); renderMenu(); toast(`${p.name} deleted`);
     }
   }
-  else if (d.done) {
-    const orders = load('bc-orders', []); orders.find(o => o.id === d.done).done = true;
-    put('bc-orders', orders); renderAdmin(); toast(`${d.done} marked completed`);
-  }
+});
+document.addEventListener('change', e => {
+  const id = e.target.dataset.status; if (!id) return;
+  const orders = load('bc-orders', []), o = orders.find(x => x.id === id);
+  o.status = e.target.value; delete o.done; put('bc-orders', orders);
+  renderAdmin(); toast(`${id} is now ${o.status}`);
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'addForm') return;
@@ -209,7 +216,7 @@ $('#checkout').onclick = () => {
   const how = document.querySelector('input[name=pay]:checked').value;
   const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
   const orders = load('bc-orders', []);
-  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, done: false,
+  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, status: 'Pending',
     items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
   put('bc-orders', orders);
   state.cart = []; renderCart(); toggleDrawer(false);

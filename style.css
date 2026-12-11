@@ -131,7 +131,10 @@ body[data-role=admin] main,body[data-role=admin] nav,body[data-role=admin] .cart
 .tw h3{font:1.1rem var(--head);padding:.6rem 0 .2rem}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:left;padding:.65rem .5rem;border-bottom:1px solid #0001}
-.st{padding:.1rem .6rem;border-radius:99px;background:#ffe1b8;font-size:.8rem}.st.done{background:#c9efc9}
+.st{display:inline-block;padding:.15rem .7rem;border-radius:99px;font:500 .8rem var(--body);border:0;color:var(--ink)}
+select.st{padding:.3rem .5rem;cursor:pointer}
+.s-pending{background:#ffe1b8}.s-preparing{background:#cfe3ff}.s-delivered{background:#e0d4ff}.s-completed{background:#c9efc9}.s-cancelled{background:#f8c9c4}
+.stat .st{margin-bottom:.4rem}
 .mini{border:1px solid #0003;background:none;border-radius:6px;padding:.2rem .7rem}
 .mini.del{color:#b3261e;border-color:#b3261e66}
 .addForm{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
