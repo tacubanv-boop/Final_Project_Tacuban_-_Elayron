@@ -13,6 +13,7 @@
   <a class="logo" href="#top" aria-label="Blissful Coffee home"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Blissful Coffee</a>
   <nav aria-label="Main"><a href="#why">Why us</a><a href="#menu">Menu</a><a href="#plans">Plans</a><a href="#visit">Visit</a></nav>
   <div class="actions">
+    <button class="ghost" id="profileBtn" aria-label="My profile" title="My profile"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     <button class="ghost" id="myAddrBtn" aria-label="My addresses" title="My addresses"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
     <button class="ghost" id="myOrdersBtn">My orders</button>
     <button class="ghost" id="signInBtn">Sign in</button>
@@ -92,6 +93,7 @@
     <small>We deliver only to barangays in Banaybanay and Lupon, Davao Oriental.</small>
   </fieldset>
   <p class="err" id="orderErr" role="alert"></p>
+  <fieldset class="pay" id="vBox" hidden><legend>Voucher</legend><label><input type="checkbox" id="useV"> <span id="vTxt"></span></label></fieldset>
   <fieldset class="pay"><legend>Payment method</legend>
     <label><input type="radio" name="pay" value="Card" checked> Credit / debit card</label>
     <label><input type="radio" name="pay" value="Bank"> Bank transfer</label>
@@ -127,6 +129,7 @@
     <p class="err" id="addrErr" role="alert"></p>
     <button class="btn full" type="submit">Save address</button>
   </form></div></dialog>
+<dialog id="prof" aria-label="My profile"><div class="authBox"><button class="x" onclick="this.closest('dialog').close()" aria-label="Close">×</button><h2>My profile</h2><div id="profBody"></div></div></dialog>
 <dialog id="mine" aria-label="My orders"><div class="authBox"><button class="x" id="closeMine" aria-label="Close">×</button><h2>My orders</h2><div id="mineList"></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="script.js"></script>

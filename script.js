@@ -60,6 +60,22 @@ const putAddrs = l => { const all = load('bc-addr', {}); all[state.user.name] = 
 const pick = () => { const l = myAddrs(); return state.pick === 'new' || l.some(a => a.id === state.pick) ? state.pick : (l.find(a => a.def) || { id: 'new' }).id; };
 const renderAddrs = () => $('#addrList').innerHTML = myAddrs().map(a => `<article class="ord"><div class="oh"><b>${esc(a.label)}</b>${a.def ? '<span class="st s-completed">Default</span>' : ''}</div>
   <small>${esc(a.name)}, ${esc(a.phone)}<br>${esc(a.street)}, ${esc(a.area)}</small>  <div>${a.def ? '' : `<button class="mini" data-adef="${a.id}">Make default</button> `}<button class="mini del" data-adel="${a.id}">Delete</button></div></article>`).join('') || '<p>None yet.</p>';
+/* Loyalty: every ₱1,000 spent on completed orders earns one ₱50 voucher */
+const VOUCHER = 50, EVERY = 1000;
+function loyalty() {
+  const mine = load('bc-orders', []).filter(o => o.user === state.user.name);
+  const spent = mine.filter(o => statusOf(o) === 'Completed').reduce((t, o) => t + o.total, 0);
+  const used = mine.filter(o => o.voucher && statusOf(o) !== 'Cancelled').length;
+  return { mine, spent, have: Math.max(0, Math.floor(spent / EVERY) - used) };
+}
+const disc = sub => state.user && state.user.role === 'customer' && sub > VOUCHER && loyalty().have && $('#useV').checked ? VOUCHER : 0;
+function renderProfile() {
+  const u = load('bc-users', {})[state.user.name] || {}, { mine, spent, have } = loyalty(), l = myAddrs(), a = l.find(x => x.def) || l[0], into = spent % EVERY;
+  $('#profBody').innerHTML = `<div class="ord"><b>${esc(state.user.name)}</b><small>Email: ${esc(u.mail || '—')}<br>Member since: ${u.since ? new Date(u.since).toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }) : '—'}<br>Address: ${a ? `${esc(a.label)}, ${esc(a.street)}, ${esc(a.area)}` : 'none saved yet'}</small></div>
+    <div class="stats"><div class="stat">Orders<b>${mine.length}</b></div><div class="stat">Total spent<b>${peso(spent)}</b><small>completed orders</small></div><div class="stat">Vouchers<b>${have}</b><small>${peso(VOUCHER)} each</small></div></div>
+    <div class="ord"><b>Rewards</b><progress value="${into}" max="${EVERY}"></progress><small>Spend ${peso(EVERY - into)} more on completed orders to earn a ${peso(VOUCHER)} voucher. ${have ? `You have ${have} to use at checkout.` : ''}</small></div>
+    <h3>Purchase history</h3>${mine.length ? mine.slice().reverse().map(o => `<div class="li"><span>${o.id} · ${fmt(o.placedAt)}<br><small>${esc(o.items)}${o.voucher ? ' · voucher −' + peso(o.voucher) : ''}</small></span><span>${badge(statusOf(o))} <b>${peso(o.total)}</b></span></div>`).join('') : '<p>No purchases yet.</p>'}`;
+}
 function saveAddr(e) {
   e.preventDefault();
   const f = new FormData(e.target), g = n => f.get(n).trim(), phone = g('phone').replace(/[\s-]/g, '');
@@ -107,7 +123,9 @@ function renderCart() {
   const n = state.cart.reduce((s, i) => s + i.qty, 0);
   const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
   $('#cartCount').textContent = n;
-  $('#total').textContent = peso(total);
+  $('#vBox').hidden = !(state.user && state.user.role === 'customer' && total > VOUCHER && loyalty().have);
+  $('#vTxt').textContent = `Use a ${peso(VOUCHER)} voucher${state.user && state.user.role === 'customer' ? ` (${loyalty().have} available)` : ''}`;
+  $('#total').textContent = peso(total - disc(total));
   $('#emptyMsg').hidden = n > 0;
   $('#checkout').disabled = n === 0;
   const fr = Math.min(...state.cart.map(i => i.fresh || 999)), food = fr < 999, del = food && state.type === 'Delivery';
@@ -181,7 +199,7 @@ const timerCell = o => {
 };
 const tableRows = (list, edit) => list.length ? `<table><thead><tr><th>Customer</th><th>Order</th><th>Items</th><th>Total</th><th>Placed</th><th>Freshness timer</th><th>Status</th></tr></thead><tbody>${list.map(o => {
   const st = statusOf(o), last = (o.log || []).slice(-1)[0];
-  return `<tr><td>${esc(o.user)}</td><td>${o.id}</td><td>${esc(o.items)}${o.type ? `<br><small>${typeLine(o)}</small>` : ''}</td><td>${peso(o.total)}<br><small>${esc(o.pay)}</small></td><td>${fmt(o.placedAt)}</td><td>${timerCell(o)}</td>
+  return `<tr><td>${esc(o.user)}</td><td>${o.id}</td><td>${esc(o.items)}${o.type ? `<br><small>${typeLine(o)}</small>` : ''}</td><td>${peso(o.total)}<br><small>${esc(o.pay)}${o.voucher ? ' · voucher −' + peso(o.voucher) : ''}</small></td><td>${fmt(o.placedAt)}</td><td>${timerCell(o)}</td>
   <td>${edit ? `<select class="st s-${st.toLowerCase()}" data-status="${o.id}" aria-label="Status of ${o.id}">${STATUSES.map(x => `<option${x === st ? ' selected' : ''}>${x}</option>`).join('')}</select>` : badge(st)}${last && last.s !== 'Pending' ? `<br><small>since ${fmt(last.t)}</small>` : ''}</td></tr>`;
 }).join('')}</tbody></table>`
   : '<p>No orders yet. Orders placed by customers will appear here.</p>';
@@ -346,6 +364,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'useV') return renderCart();
   if (e.target.name === 'apick') { state.pick = e.target.value; renderCart(); return; }
   if (e.target.name === 'otype') { state.type = e.target.value; $('#orderErr').textContent = ''; renderCart(); return; }
   const id = e.target.dataset.status; if (!id) return;
@@ -365,6 +384,7 @@ $('#search').addEventListener('input', e => { state.q = e.target.value; renderMe
 $('#cartBtn').onclick = () => requireCustomer() && toggleDrawer(true);
 $('#myOrdersBtn').onclick = () => { renderMine(); $('#mine').showModal(); };
 $('#closeMine').onclick = () => $('#mine').close();
+$('#profileBtn').onclick = () => { renderProfile(); $('#prof').showModal(); };
 $('#myAddrBtn').onclick = () => { renderAddrs(); $('#addrs').showModal(); };
 $('#closeCart').onclick = () => toggleDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleDrawer(false); });
@@ -390,17 +410,17 @@ $('#checkout').onclick = () => {
   }
   err.textContent = '';
   const how = document.querySelector('input[name=pay]:checked').value;
-  const total = state.cart.reduce((t, i) => t + i.price * i.qty, 0);
+  const sub = state.cart.reduce((t, i) => t + i.price * i.qty, 0), off = disc(sub), total = sub - off;
   const orders = load('bc-orders', []);
   const cats = new Set(state.cart.map(i => i.cat)), base = Math.min(...state.cart.map(i => i.fresh || 999));
   const extra = type === 'Delivery' ? DELIVERY_EXTRA : 0;
   const tag = [cats.has('coffee') || cats.has('tea') ? 'Drinks: serve or deliver immediately' : '', cats.has('pastry') ? 'Pastry: keep hot and fresh' : '', extra ? `Delivery: +${extra} min travel` : ''].filter(Boolean).join(' · ');
   const now = Date.now();
-  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, status: 'Pending',
+  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, voucher: off, pay: how, status: 'Pending',
     placedAt: now, log: [{ s: 'Pending', t: now }], fresh: base < 999 ? base + extra : null, extra, tag,
     type: food ? type : 'Plan only', addr, items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
   put('bc-orders', orders);
-  state.cart = []; state.type = null;
+  state.cart = []; state.type = null; $('#useV').checked = false;
   document.querySelectorAll('#drawer input[name=otype]').forEach(r => r.checked = false);
   document.querySelectorAll('#addrBox input,#addrBox select').forEach(f => f.value = '');
   renderCart(); toggleDrawer(false);
@@ -428,7 +448,7 @@ $('#authForm').addEventListener('submit', e => {
     if (signUp) {
       if (name.length < 3) return fail('User name needs at least 3 characters.');
       if (users[name] || name === ADMIN.user) return fail('That user name is taken. Choose another or sign in.');
-      users[name] = { pw, mail: f.get('mail') }; put('bc-users', users);
+      users[name] = { pw, mail: f.get('mail'), since: Date.now() }; put('bc-users', users);
     } else if (!users[name] || users[name].pw !== pw) {
       return fail('User name or password is incorrect. New here? Create an account.');
     }
@@ -459,6 +479,7 @@ window.addEventListener('storage', e => {
     const o = now.find(x => x.user === state.user.name && was.some(w => w.id === x.id && statusOf(w) !== statusOf(x)));
     if (o) toast(`${o.id} is now ${statusOf(o)}`);
     if ($('#mine').open) renderMine();
+    renderCart(); if ($('#prof').open) renderProfile();
   }
 });
 setInterval(tick, 1000);

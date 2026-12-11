@@ -139,10 +139,10 @@ select.st{padding:.3rem .5rem;cursor:pointer}
 .mini.del{color:#b3261e;border-color:#b3261e66}
 .addForm{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .addForm input,.addForm select{width:auto;flex:1 1 140px;font:inherit;padding:.6rem;border-radius:8px;border:1px solid #0003}
-#myOrdersBtn,#myAddrBtn{display:none}
-body[data-role=customer] #myOrdersBtn,body[data-role=customer] #myAddrBtn{display:inline-block}
-#myAddrBtn svg{display:block}
-#mine,#addrs{width:min(560px,94vw)}
+#myOrdersBtn,#myAddrBtn,#profileBtn{display:none}
+body[data-role=customer] #myOrdersBtn,body[data-role=customer] #myAddrBtn,body[data-role=customer] #profileBtn{display:inline-block}
+#myAddrBtn svg,#profileBtn svg{display:block}
+#mine,#addrs,#prof{width:min(560px,94vw)}
 #mineList,#addrList{display:grid;gap:1rem;max-height:60vh;overflow:auto}
 .ord{border:1px solid #0002;border-radius:12px;padding:1rem;display:grid;gap:.6rem}
 .oh{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
@@ -176,3 +176,6 @@ td small,.ord small{opacity:.8}
 .fill i{position:absolute;left:18%;right:18%;bottom:0;min-height:2px;background:var(--ember);border-radius:6px 6px 0 0}
 .bar.cur i{background:var(--berry)}
 .bar small{text-align:center;font-size:.72rem;opacity:.8;white-space:nowrap}
+#profBody{display:grid;gap:1rem}
+#profBody h3{font:1.1rem var(--head)}
+progress{width:100%;accent-color:var(--ember)}
