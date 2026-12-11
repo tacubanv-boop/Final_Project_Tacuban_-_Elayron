@@ -141,9 +141,9 @@ select.st{padding:.3rem .5rem;cursor:pointer}
 .addForm input,.addForm select{width:auto;flex:1 1 140px;font:inherit;padding:.6rem;border-radius:8px;border:1px solid #0003}
 #myOrdersBtn,#myAddrBtn,#profileBtn,#payBtn{display:none}
 body[data-role=customer] #myOrdersBtn,body[data-role=customer] #myAddrBtn,body[data-role=customer] #profileBtn,body[data-role=customer] #payBtn{display:inline-block}
-#myAddrBtn svg,#profileBtn svg,#payBtn svg{display:block}
-#mine,#addrs,#prof,#pays{width:min(560px,94vw)}
-#mineList,#addrList{display:grid;gap:1rem;max-height:60vh;overflow:auto}
+#myAddrBtn svg,#profileBtn svg,#payBtn svg,#revBtn svg{display:block}
+#mine,#addrs,#prof,#pays,#revs,#rate{width:min(560px,94vw)}
+#mineList,#addrList,#revList{display:grid;gap:1rem;max-height:60vh;overflow:auto}
 .ord{border:1px solid #0002;border-radius:12px;padding:1rem;display:grid;gap:.6rem}
 .oh{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
 .track{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-size:.78rem;text-align:center}
@@ -180,3 +180,4 @@ td small,.ord small{opacity:.8}
 #profBody{display:grid;gap:1rem}
 #profBody h3{font:1.1rem var(--head)}
 progress{width:100%;accent-color:var(--ember)}
+.stars{color:var(--ember);letter-spacing:.1em}
