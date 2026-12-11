@@ -13,6 +13,7 @@
   <a class="logo" href="#top" aria-label="Blissful Coffee home"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Blissful Coffee</a>
   <nav aria-label="Main"><a href="#why">Why us</a><a href="#menu">Menu</a><a href="#plans">Plans</a><a href="#visit">Visit</a></nav>
   <div class="actions">
+    <button class="ghost" id="myOrdersBtn">My orders</button>
     <button class="ghost" id="signInBtn">Sign in</button>
     <button class="cartBtn" id="cartBtn" aria-label="Open order">Order <span id="cartCount">0</span></button>
   </div>
@@ -63,7 +64,8 @@
 </section>
 </main>
 <section class="admin" id="admin" aria-label="Admin dashboard">
-  <h2>Admin dashboard</h2>
+  <div class="aTop"><h2>Admin dashboard</h2><span id="aClock"></span></div>
+  <p class="alert" id="rushBar" role="alert" hidden></p>
   <div class="tabs" role="group" aria-label="Dashboard sections"><button data-tab="overview" class="on">Overview</button><button data-tab="products">Products</button><button data-tab="orders">Orders</button></div>
   <div id="aBody"></div>
 </section>
@@ -73,6 +75,7 @@
   <div class="dHead"><h2>Your order</h2><button class="x" id="closeCart" aria-label="Close order">×</button></div>
   <ul id="cartList"></ul>
   <p class="empty" id="emptyMsg">Nothing here yet. Add a drink or a pastry from the menu.</p>
+  <p class="fresh" id="freshNote"></p>
   <fieldset class="pay"><legend>Payment method</legend>
     <label><input type="radio" name="pay" value="Card" checked> Credit / debit card</label>
     <label><input type="radio" name="pay" value="Bank"> Bank transfer</label>
@@ -96,6 +99,7 @@
     <button class="link" type="button" id="authSwap">New here? Create an account</button>
   </form>
 </dialog>
+<dialog id="mine" aria-label="My orders"><div class="authBox"><button class="x" id="closeMine" aria-label="Close">×</button><h2>My orders</h2><div id="mineList"></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="script.js"></script>
 </body>

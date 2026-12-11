@@ -7,19 +7,31 @@ const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catc
 
 /* Demo admin account. A real site must check this on a server. */
 const ADMIN = { user: 'admin', pw: 'admin123' };
-const STATUSES = ['Pending', 'Preparing', 'Delivered', 'Completed', 'Cancelled'];
-const statusOf = o => o.status || (o.done ? 'Completed' : 'Pending');
+const STATUSES = ['Pending', 'Preparing', 'Completed', 'Cancelled'];
+const statusOf = o => (o.status === 'Delivered' || o.done) ? 'Completed' : (o.status || 'Pending');
+/* Minutes a drink or pastry stays at its best after the order is placed. */
+const FRESH = { coffee: 10, tea: 10, pastry: 15 };
+const freshOf = i => i.fresh || FRESH[i.cat] || null;
+const fmt = t => t ? new Date(t).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }) : '—';
+const fmtMs = ms => { const x = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+const when = (o, st) => ((o.log || []).find(x => x.s === st) || {}).t;
+const dueOf = o => o.fresh && o.placedAt ? o.placedAt + o.fresh * 60000 : 0;
+const active = o => ['Pending', 'Preparing'].includes(statusOf(o));
+const rushAt = o => Math.min(180000, o.fresh * 30000);
+function setStatus(o, st) { o.log = o.log || [{ s: 'Pending', t: o.placedAt }]; o.status = st; o.log.push({ s: st, t: Date.now() }); delete o.done; }
+function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .08; o.start(); o.stop(c.currentTime + .3); } catch (e) {} }
+const badge = s => `<span class="st s-${s.toLowerCase()}">${s}</span>`;
 const ICONS = { coffee: '☕', pastry: '🥐', tea: '🍵' };
 
 const MENU = [
-  { id: 'esp', name: 'Espresso', cat: 'coffee', price: 95, icon: '☕', desc: 'Short, bold and syrupy with a hazelnut finish.' },
+  { id: 'esp', fresh: 5, name: 'Espresso', cat: 'coffee', price: 95, icon: '☕', desc: 'Short, bold and syrupy with a hazelnut finish.' },
   { id: 'cap', name: 'Cappuccino', cat: 'coffee', price: 125, icon: '☕', desc: 'Equal parts espresso, steamed milk and silky foam.' },
   { id: 'lat', name: 'Latte', cat: 'coffee', price: 120, icon: '🥛', desc: 'Smooth espresso with steamed milk and latte art.' },
   { id: 'ame', name: 'Americano', cat: 'coffee', price: 90, icon: '☕', desc: 'Espresso stretched with hot water for a clean cup.' },
-  { id: 'cold', name: 'Cold Brew', cat: 'coffee', price: 135, icon: '🧊', desc: 'Steeped for 18 hours, served over ice.' },
+  { id: 'cold', fresh: 15, name: 'Cold Brew', cat: 'coffee', price: 135, icon: '🧊', desc: 'Steeped for 18 hours, served over ice.' },
   { id: 'mat', name: 'Matcha', cat: 'tea', price: 145, icon: '🍵', desc: 'Ceremonial-grade matcha whisked to order.' },
   { id: 'grn', name: 'Green Tea', cat: 'tea', price: 85, icon: '🍃', desc: 'Light, grassy and freshly steeped.' },
-  { id: 'ice', name: 'Iced Tea', cat: 'tea', price: 95, icon: '🍋', desc: 'Black tea with orange, lemon and mint.' },
+  { id: 'ice', fresh: 15, name: 'Iced Tea', cat: 'tea', price: 95, icon: '🍋', desc: 'Black tea with orange, lemon and mint.' },
   { id: 'cro', name: 'Croissant', cat: 'pastry', price: 110, icon: '🥐', desc: 'Buttery layers, baked every morning.' },
   { id: 'cho', name: 'Chocolate Chip', cat: 'pastry', price: 75, icon: '🍪', desc: 'Crisp edges, soft middle, dark chocolate chunks.' },
   { id: 'ber', name: 'Berry Danish', cat: 'pastry', price: 130, icon: '🫐', desc: 'Artisan baked goods made fresh daily.' }
@@ -31,7 +43,7 @@ const PLANS = [
   { id: 'gold', name: 'Gold', m: 699, y: 6999, perks: ['1 coffee a day', '25% discount', 'Priority ordering', 'Early access to new drinks'] }
 ];
 
-const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', role: 'customer',
+const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', view: null, role: 'customer',
   cart: load('bc-cart', []), menu: load('bc-menu', MENU), user: load('bc-session', null) };
 const save = () => put('bc-cart', state.cart);
 
@@ -73,15 +85,17 @@ function renderCart() {
   $('#total').textContent = peso(total);
   $('#emptyMsg').hidden = n > 0;
   $('#checkout').disabled = n === 0;
+  const fr = Math.min(...state.cart.map(i => i.fresh || 999));
+  $('#freshNote').textContent = fr < 999 ? `Drinks and pastries are made right away and served within ${fr} minutes so they stay hot and fresh.` : '';
   $('#cartList').innerHTML = state.cart.map(i => `
     <li class="li"><span>${esc(i.name)}<br><small>${peso(i.price)}</small></span>
     <button data-dec="${i.id}" aria-label="Remove one ${esc(i.name)}">−</button><b>${i.qty}</b>
     <button data-inc="${i.id}" aria-label="Add one ${esc(i.name)}">+</button></li>`).join('');
   save();
 }
-function addItem(id, name, price) {
+function addItem(id, name, price, cat, fresh) {
   const found = state.cart.find(i => i.id === id);
-  found ? found.qty++ : state.cart.push({ id, name, price, qty: 1 });
+  found ? found.qty++ : state.cart.push({ id, name, price, cat, fresh, qty: 1 });
   renderCart(); toast(`${name} added to your order`);
   const b = $('#cartBtn'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
 }
@@ -124,36 +138,99 @@ function renderRole() {
 }
 
 /* Admin dashboard */
+const timerCell = o => {
+  const st = statusOf(o);
+  if (!o.fresh) return '<small>No rush</small>';
+  if (active(o)) return `<small>${esc(o.tag)}</small><br><span class="due" data-due="${dueOf(o)}" data-win="${o.fresh * 60000}"></span>`;
+  if (st === 'Completed') { const m = Math.round((when(o, 'Completed') - o.placedAt) / 60000); return `<small>Delivered in ${m} min<br>${m <= o.fresh ? 'On time' : 'Late'}</small>`; }
+  return '—';
+};
+const tableRows = (list, edit) => list.length ? `<table><thead><tr><th>Customer</th><th>Order</th><th>Items</th><th>Total</th><th>Placed</th><th>Freshness timer</th><th>Status</th></tr></thead><tbody>${list.map(o => {
+  const st = statusOf(o), last = (o.log || []).slice(-1)[0];
+  return `<tr><td>${esc(o.user)}</td><td>${o.id}</td><td>${esc(o.items)}</td><td>${peso(o.total)}<br><small>${esc(o.pay)}</small></td><td>${fmt(o.placedAt)}</td><td>${timerCell(o)}</td>
+  <td>${edit ? `<select class="st s-${st.toLowerCase()}" data-status="${o.id}" aria-label="Status of ${o.id}">${STATUSES.map(x => `<option${x === st ? ' selected' : ''}>${x}</option>`).join('')}</select>` : badge(st)}${last && last.s !== 'Pending' ? `<br><small>since ${fmt(last.t)}</small>` : ''}</td></tr>`;
+}).join('')}</tbody></table>`
+  : '<p>No orders yet. Orders placed by customers will appear here.</p>';
+function statusPanel(orders) {
+  const v = state.view; if (!v) return '';
+  const list = orders.filter(o => statusOf(o) === v).reverse();
+  const people = new Set(list.map(o => o.user)).size;
+  return `<div class="tw"><h3>${v}: ${people} customer${people === 1 ? '' : 's'}</h3>${list.length
+    ? tableRows(list, true) : `<p>No customers have ${v.toLowerCase()} orders right now.</p>`}</div>`;
+}
 function renderAdmin() {
   const orders = load('bc-orders', []), users = load('bc-users', {});
-  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((s, o) => s + o.total, 0);
+  const rev = orders.filter(o => statusOf(o) !== 'Cancelled').reduce((t, o) => t + o.total, 0);
+  const count = st => orders.filter(o => statusOf(o) === st).length;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  const badge = s => `<span class="st s-${s.toLowerCase()}">${s}</span>`;
-  const rows = (list, edit) => list.length ? `<table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>${list.map(o => {
-    const s = statusOf(o);
-    return `<tr><td>${o.id}</td><td>${esc(o.user)}</td><td>${esc(o.items)}</td><td>${peso(o.total)}</td><td>${esc(o.pay)}</td>
-    <td>${edit ? `<select class="st s-${s.toLowerCase()}" data-status="${o.id}" aria-label="Status of ${o.id}">${STATUSES.map(x => `<option${x === s ? ' selected' : ''}>${x}</option>`).join('')}</select>` : badge(s)}</td></tr>`;
-  }).join('')}</tbody></table>`
-    : '<p>No orders yet. Orders placed by customers will appear here.</p>';
   let html = '';
   if (state.tab === 'overview') {
+    const rush = orders.filter(o => active(o) && o.fresh).sort((a, b) => dueOf(a) - dueOf(b));
     html = `<div class="stats">
       <div class="stat">Revenue (excl. cancelled)<b>${peso(rev)}</b></div>
       <div class="stat">Orders<b>${orders.length}</b></div>
       <div class="stat">Active products<b>${state.menu.length}</b></div>
       <div class="stat">Customers<b>${Object.keys(users).length}</b></div></div>
-      <div class="stats">${STATUSES.map(s => `<div class="stat">${badge(s)}<b>${orders.filter(o => statusOf(o) === s).length}</b></div>`).join('')}</div>
-      <div class="tw"><h3>Recent orders</h3>${rows(orders.slice(-5).reverse(), false)}</div>`;
+      <p class="tip">Select a status to see which customers have orders in it. Delivered goes up each time an order is marked Completed.</p>
+      <div class="stats">${STATUSES.map(st => `<button class="stat statBtn ${state.view === st ? 'sel' : ''}" data-view="${st}" aria-pressed="${state.view === st}">${badge(st)}<b>${count(st)}</b></button>`).join('')}
+      <div class="stat">${badge('Delivered')}<b>${count('Completed')}</b></div></div>
+      ${statusPanel(orders)}
+      ${rush.length ? `<div class="tw"><h3>Deliver first: these are still in progress</h3>${tableRows(rush, true)}</div>` : ''}
+      <div class="tw"><h3>Recent orders</h3>${tableRows(orders.slice(-5).reverse(), false)}</div>`;
   } else if (state.tab === 'products') {
     html = `<form class="addForm" id="addForm"><input name="name" placeholder="Product name" required aria-label="Product name">
       <select name="cat" aria-label="Category"><option value="coffee">Coffee</option><option value="pastry">Pastry</option><option value="tea">Tea</option></select>
       <input name="price" type="number" min="1" step="1" placeholder="Price in ₱" required aria-label="Price in pesos"><button class="btn" type="submit">Add product</button></form>
-      <div class="tw"><table><thead><tr><th>Name</th><th>Category</th><th>Price</th><th></th></tr></thead><tbody>${state.menu.map(p => `
-      <tr><td>${esc(p.name)}</td><td>${p.cat}</td><td>${peso(p.price)}</td><td><button class="mini del" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+      <div class="tw"><table><thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Serve within</th><th></th></tr></thead><tbody>${state.menu.map(p => `
+      <tr><td>${esc(p.name)}</td><td>${p.cat}</td><td>${peso(p.price)}</td><td>${freshOf(p)} min</td><td><button class="mini del" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
   } else {
-    html = `<div class="tw">${rows(orders.slice().reverse(), true)}</div>`;
+    const key = o => active(o) ? (dueOf(o) || 9e15) : 9e15 + 1;
+    const sorted = orders.slice().sort((a, b) => key(a) - key(b) || (b.placedAt || 0) - (a.placedAt || 0));
+    html = `<p class="tip">In-progress orders with a freshness timer are listed first, soonest deadline on top.</p><div class="tw">${tableRows(sorted, true)}</div>`;
   }
-  $('#aBody').innerHTML = html;
+  $('#aBody').innerHTML = html; tick();
+}
+/* Live clock, freshness countdowns and the urgent-delivery banner */
+function tick() {
+  if (!state.user || state.user.role !== 'admin') { document.title = 'Blissful Coffee – every cup tells a story'; return; }
+  const now = Date.now(); $('#aClock').textContent = new Date(now).toLocaleString('en-PH', { dateStyle: 'full', timeStyle: 'medium', timeZone: 'Asia/Manila' });
+  document.querySelectorAll('.due').forEach(el => {
+    const left = +el.dataset.due - now, warn = Math.min(180000, +el.dataset.win / 2);
+    el.className = 'due ' + (left <= 0 ? 'late' : left <= warn ? 'warn' : 'ok');
+    el.textContent = left > 0 ? `${fmtMs(left)} left` : `Overdue ${fmtMs(-left)}`;
+  });
+  const live = load('bc-orders', []).filter(o => active(o) && o.fresh).sort((a, b) => dueOf(a) - dueOf(b));
+  const urgent = live.filter(o => dueOf(o) - now <= rushAt(o)), bar = $('#rushBar');
+  bar.hidden = !live.length;
+  bar.className = 'alert ' + (urgent.length ? 'urgent' : 'calm');
+  bar.textContent = urgent.length
+    ? `Deliver now: ${urgent.map(o => `${o.id} for ${o.user} (${dueOf(o) < now ? 'overdue' : 'due in ' + fmtMs(dueOf(o) - now)})`).join(', ')}. Drinks go cold and pastries lose their warmth.`
+    : `${live.length} fresh order${live.length === 1 ? '' : 's'} in progress. Next deadline in ${fmtMs(dueOf(live[0]) - now)}.`;
+  document.title = (urgent.length ? `(${urgent.length}) ` : '') + 'Blissful Coffee – every cup tells a story';
+}
+
+/* Customer: track and cancel orders */
+const FLOW = ['Pending', 'Preparing', 'Completed'];
+function renderMine() {
+  const mine = load('bc-orders', []).filter(o => o.user === state.user.name).reverse();
+  $('#mineList').innerHTML = mine.length ? mine.map(o => {
+    const st = statusOf(o), at = FLOW.indexOf(st);
+    const track = st === 'Cancelled' ? `<p><small>Cancelled on ${fmt(when(o, 'Cancelled'))}</small></p>`
+      : `<ol class="track" aria-label="Order progress">${FLOW.map((f, i) => `<li class="${i <= at ? 'on' : ''}">${f}<small>${i <= at ? fmt(f === 'Pending' ? o.placedAt : when(o, f)) : ''}</small></li>`).join('')}</ol>`;
+    const note = o.fresh && active(o) ? `<small>We aim to serve this within ${o.fresh} minutes of ${fmt(o.placedAt)} so it stays hot and fresh.</small>`
+      : st === 'Completed' && o.fresh ? `<small>Delivered ${fmt(when(o, 'Completed'))}, ${Math.round((when(o, 'Completed') - o.placedAt) / 60000)} minutes after you ordered.</small>` : '';
+    const act = st === 'Pending' ? `<button class="mini del" data-cancel="${o.id}">Cancel order</button>`
+      : st === 'Preparing' ? '<small>This order can’t be cancelled any more because it is already being prepared.</small>' : '';
+    return `<article class="ord"><div class="oh"><b>${o.id}</b>${badge(st)}<b>${peso(o.total)}</b></div><small>Placed ${fmt(o.placedAt)}</small><p>${esc(o.items)}</p>${track}${note}<div>${act}</div></article>`;
+  }).join('') : '<p>You have no orders yet. Add a drink or a pastry from the menu.</p>';
+}
+function cancelOrder(id) {
+  const orders = load('bc-orders', []), o = orders.find(x => x.id === id);
+  if (!o || o.user !== state.user.name) return;
+  if (statusOf(o) !== 'Pending') { renderMine(); return toast('Too late: this order is already being prepared and can’t be cancelled.'); }
+  if (!confirm(`Cancel order ${id}?`)) return;
+  setStatus(o, 'Cancelled'); put('bc-orders', orders);
+  renderMine(); toast(`${id} cancelled`);
 }
 
 /* Opening hours (Philippine time) */
@@ -169,11 +246,11 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
   if (d.cat) { state.cat = d.cat; renderChips(); renderMenu(); }
-  else if (d.add) { if (!requireCustomer()) return; const i = state.menu.find(m => m.id === d.add); addItem(i.id, i.name, i.price); }
+  else if (d.add) { if (!requireCustomer()) return; const i = state.menu.find(m => m.id === d.add); addItem(i.id, i.name, i.price, i.cat, freshOf(i)); }
   else if (d.plan) {
     if (!requireCustomer()) return;
     const p = PLANS.find(x => x.id === d.plan), y = state.cycle === 'year';
-    addItem(`${p.id}-${state.cycle}`, `${p.name} plan (${y ? 'yearly' : 'monthly'})`, y ? p.y : p.m);
+    addItem(`${p.id}-${state.cycle}`, `${p.name} plan (${y ? 'yearly' : 'monthly'})`, y ? p.y : p.m, 'plan', null);
   }
   else if (d.cycle) {
     state.cycle = d.cycle; renderPlans();
@@ -185,7 +262,9 @@ document.addEventListener('click', e => {
     if (it.qty < 1) state.cart = state.cart.filter(i => i !== it);
     renderCart();
   }
-  else if (d.tab) { state.tab = d.tab; renderAdmin(); }
+  else if (d.tab) { state.tab = d.tab; state.view = null; renderAdmin(); }
+  else if (d.view) { state.view = state.view === d.view ? null : d.view; renderAdmin(); }
+  else if (d.cancel) cancelOrder(d.cancel);
   else if (d.del) {
     const p = state.menu.find(m => m.id === d.del);
     if (confirm(`Delete “${p.name}”? This cannot be undone.`)) {
@@ -197,7 +276,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const id = e.target.dataset.status; if (!id) return;
   const orders = load('bc-orders', []), o = orders.find(x => x.id === id);
-  o.status = e.target.value; delete o.done; put('bc-orders', orders);
+  setStatus(o, e.target.value); put('bc-orders', orders);
   renderAdmin(); toast(`${id} is now ${o.status}`);
 });
 document.addEventListener('submit', e => {
@@ -209,6 +288,8 @@ document.addEventListener('submit', e => {
 });
 $('#search').addEventListener('input', e => { state.q = e.target.value; renderMenu(); });
 $('#cartBtn').onclick = () => requireCustomer() && toggleDrawer(true);
+$('#myOrdersBtn').onclick = () => { renderMine(); $('#mine').showModal(); };
+$('#closeMine').onclick = () => $('#mine').close();
 $('#closeCart').onclick = () => toggleDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleDrawer(false); });
 $('#checkout').onclick = () => {
@@ -216,15 +297,20 @@ $('#checkout').onclick = () => {
   const how = document.querySelector('input[name=pay]:checked').value;
   const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
   const orders = load('bc-orders', []);
-  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, status: 'Pending',
-    items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
+  const cats = new Set(state.cart.map(i => i.cat)), win = Math.min(...state.cart.map(i => i.fresh || 999));
+  const tag = [cats.has('coffee') || cats.has('tea') ? 'Drinks: deliver immediately' : '', cats.has('pastry') ? 'Pastry: keep hot and fresh' : ''].filter(Boolean).join(' · ');
+  const now = Date.now();
+  const placed = { id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, status: 'Pending',
+    placedAt: now, log: [{ s: 'Pending', t: now }], fresh: win < 999 ? win : null, tag,
+    items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') };
+  orders.push(placed);
   put('bc-orders', orders);
   state.cart = []; renderCart(); toggleDrawer(false);
-  toast(`Order placed: ${peso(total)} via ${how}. See you soon!`);
+  toast(`Order placed: ${peso(total)} via ${how}. Track it in My orders.`);
 };
 $('#signInBtn').onclick = () => {
   if (state.user) {
-    state.user = null; put('bc-session', null); toggleDrawer(false);
+    state.user = null; put('bc-session', null); toggleDrawer(false); if ($('#mine').open) $('#mine').close();
     renderRole(); return toast('You are signed out');
   }
   openAuth('customer');
@@ -260,3 +346,21 @@ $('#newsForm').addEventListener('submit', e => {
 
 $('#yr').textContent = new Date().getFullYear();
 renderChips(); renderMenu(); renderPlans(); renderCart(); renderRole(); renderOpen();
+
+/* Notify the admin of new orders, and customers of status changes, as they happen */
+window.addEventListener('storage', e => {
+  if (e.key !== 'bc-orders' || !state.user) return;
+  const was = JSON.parse(e.oldValue || '[]'), now = JSON.parse(e.newValue || '[]');
+  if (state.user.role === 'admin') {
+    renderAdmin();
+    if (now.length > was.length) {
+      const o = now[now.length - 1];
+      toast(`New order ${o.id} from ${o.user}${o.fresh ? `. ${o.tag}, within ${o.fresh} min.` : ''}`); beep();
+    }
+  } else {
+    const o = now.find(x => x.user === state.user.name && was.some(w => w.id === x.id && statusOf(w) !== statusOf(x)));
+    if (o) toast(`${o.id} is now ${statusOf(o)}`);
+    if ($('#mine').open) renderMine();
+  }
+});
+setInterval(tick, 1000);
