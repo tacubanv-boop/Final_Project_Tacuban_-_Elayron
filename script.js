@@ -21,6 +21,15 @@ const rushAt = o => Math.min(180000, o.fresh * 30000);
 function setStatus(o, st) { o.log = o.log || [{ s: 'Pending', t: o.placedAt }]; o.status = st; o.log.push({ s: st, t: Date.now() }); delete o.done; }
 function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .08; o.start(); o.stop(c.currentTime + .3); } catch (e) {} }
 const badge = s => `<span class="st s-${s.toLowerCase()}">${s}</span>`;
+/* Delivery is only offered in these barangays (14 in Banaybanay, 21 in Lupon; Davao Oriental). */
+const AREAS = {
+  Banaybanay: ['Cabangcalan', 'Caganganan', 'Calubihan', 'Causwagan', 'Mahayag', 'Maputi', 'Mogbongcogon', 'Panikian', 'Pintatagan', 'Piso Proper', 'Poblacion', 'Punta Linao', 'Rang-ay', 'San Vicente'],
+  Lupon: ['Bagumbayan', 'Cabadiangan', 'Calapagan', 'Cocornon', 'Corporacion', 'Don Mariano Marcos', 'Ilangay', 'Langka', 'Lantawan', 'Limbahan', 'Macangao', 'Magsaysay', 'Mahayahay', 'Maragatas', 'Marayag', 'New Visayas', 'Poblacion', 'San Isidro', 'San Jose', 'Tagboa', 'Tagugpo']
+};
+const ALLOWED = new Set(Object.entries(AREAS).flatMap(([m, l]) => l.map(b => `${b}, ${m}`)));
+const DELIVERY_EXTRA = 15; /* extra minutes added to the freshness window for delivery */
+const typeLine = o => o.type === 'Delivery' && o.addr
+  ? `Delivery to ${esc(o.addr.street)}, ${esc(o.addr.area)} · ${esc(o.addr.name)}, ${esc(o.addr.phone)}${o.addr.note ? ' · Note: ' + esc(o.addr.note) : ''}` : esc(o.type || '');
 const ICONS = { coffee: '☕', pastry: '🥐', tea: '🍵' };
 
 const MENU = [
@@ -43,7 +52,7 @@ const PLANS = [
   { id: 'gold', name: 'Gold', m: 699, y: 6999, perks: ['1 coffee a day', '25% discount', 'Priority ordering', 'Early access to new drinks'] }
 ];
 
-const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', view: null, role: 'customer',
+const state = { cat: 'all', q: '', cycle: 'month', tab: 'overview', view: null, type: null, role: 'customer',
   cart: load('bc-cart', []), menu: load('bc-menu', MENU), user: load('bc-session', null) };
 const save = () => put('bc-cart', state.cart);
 
@@ -85,8 +94,9 @@ function renderCart() {
   $('#total').textContent = peso(total);
   $('#emptyMsg').hidden = n > 0;
   $('#checkout').disabled = n === 0;
-  const fr = Math.min(...state.cart.map(i => i.fresh || 999));
-  $('#freshNote').textContent = fr < 999 ? `Drinks and pastries are made right away and served within ${fr} minutes so they stay hot and fresh.` : '';
+  const fr = Math.min(...state.cart.map(i => i.fresh || 999)), food = fr < 999, del = food && state.type === 'Delivery';
+  $('#typeBox').hidden = !food; $('#addrBox').hidden = !del;
+  $('#freshNote').textContent = food ? `Drinks and pastries are made right away and served within ${fr + (del ? DELIVERY_EXTRA : 0)} minutes${del ? ` (includes ${DELIVERY_EXTRA} minutes for delivery)` : ''} so they stay hot and fresh.` : '';
   $('#cartList').innerHTML = state.cart.map(i => `
     <li class="li"><span>${esc(i.name)}<br><small>${peso(i.price)}</small></span>
     <button data-dec="${i.id}" aria-label="Remove one ${esc(i.name)}">−</button><b>${i.qty}</b>
@@ -103,6 +113,11 @@ const toggleDrawer = open => {
   const d = $('#drawer'); d.hidden = false;
   requestAnimationFrame(() => d.classList.toggle('open', open));
 };
+
+function renderAreas() {
+  $('#darea').innerHTML = '<option value="">Select your barangay</option>' + Object.entries(AREAS).map(([m, l]) =>
+    `<optgroup label="${m}">${l.map(b => `<option value="${b}, ${m}">${b}</option>`).join('')}</optgroup>`).join('');
+}
 
 /* Gate: only signed-in customers can order */
 function requireCustomer() {
@@ -142,12 +157,12 @@ const timerCell = o => {
   const st = statusOf(o);
   if (!o.fresh) return '<small>No rush</small>';
   if (active(o)) return `<small>${esc(o.tag)}</small><br><span class="due" data-due="${dueOf(o)}" data-win="${o.fresh * 60000}"></span>`;
-  if (st === 'Completed') { const m = Math.round((when(o, 'Completed') - o.placedAt) / 60000); return `<small>Delivered in ${m} min<br>${m <= o.fresh ? 'On time' : 'Late'}</small>`; }
+  if (st === 'Completed') { const m = Math.round((when(o, 'Completed') - o.placedAt) / 60000); return `<small>Completed in ${m} min<br>${m <= o.fresh ? 'On time' : 'Late'}</small>`; }
   return '—';
 };
 const tableRows = (list, edit) => list.length ? `<table><thead><tr><th>Customer</th><th>Order</th><th>Items</th><th>Total</th><th>Placed</th><th>Freshness timer</th><th>Status</th></tr></thead><tbody>${list.map(o => {
   const st = statusOf(o), last = (o.log || []).slice(-1)[0];
-  return `<tr><td>${esc(o.user)}</td><td>${o.id}</td><td>${esc(o.items)}</td><td>${peso(o.total)}<br><small>${esc(o.pay)}</small></td><td>${fmt(o.placedAt)}</td><td>${timerCell(o)}</td>
+  return `<tr><td>${esc(o.user)}</td><td>${o.id}</td><td>${esc(o.items)}${o.type ? `<br><small>${typeLine(o)}</small>` : ''}</td><td>${peso(o.total)}<br><small>${esc(o.pay)}</small></td><td>${fmt(o.placedAt)}</td><td>${timerCell(o)}</td>
   <td>${edit ? `<select class="st s-${st.toLowerCase()}" data-status="${o.id}" aria-label="Status of ${o.id}">${STATUSES.map(x => `<option${x === st ? ' selected' : ''}>${x}</option>`).join('')}</select>` : badge(st)}${last && last.s !== 'Pending' ? `<br><small>since ${fmt(last.t)}</small>` : ''}</td></tr>`;
 }).join('')}</tbody></table>`
   : '<p>No orders yet. Orders placed by customers will appear here.</p>';
@@ -175,7 +190,7 @@ function renderAdmin() {
       <div class="stats">${STATUSES.map(st => `<button class="stat statBtn ${state.view === st ? 'sel' : ''}" data-view="${st}" aria-pressed="${state.view === st}">${badge(st)}<b>${count(st)}</b></button>`).join('')}
       <div class="stat">${badge('Delivered')}<b>${count('Completed')}</b></div></div>
       ${statusPanel(orders)}
-      ${rush.length ? `<div class="tw"><h3>Deliver first: these are still in progress</h3>${tableRows(rush, true)}</div>` : ''}
+      ${rush.length ? `<div class="tw"><h3>Serve first: these are still in progress</h3>${tableRows(rush, true)}</div>` : ''}
       <div class="tw"><h3>Recent orders</h3>${tableRows(orders.slice(-5).reverse(), false)}</div>`;
   } else if (state.tab === 'products') {
     html = `<form class="addForm" id="addForm"><input name="name" placeholder="Product name" required aria-label="Product name">
@@ -204,7 +219,7 @@ function tick() {
   bar.hidden = !live.length;
   bar.className = 'alert ' + (urgent.length ? 'urgent' : 'calm');
   bar.textContent = urgent.length
-    ? `Deliver now: ${urgent.map(o => `${o.id} for ${o.user} (${dueOf(o) < now ? 'overdue' : 'due in ' + fmtMs(dueOf(o) - now)})`).join(', ')}. Drinks go cold and pastries lose their warmth.`
+    ? `Serve or deliver now: ${urgent.map(o => `${o.id} for ${o.user} (${dueOf(o) < now ? 'overdue' : 'due in ' + fmtMs(dueOf(o) - now)})`).join(', ')}. Drinks go cold and pastries lose their warmth.`
     : `${live.length} fresh order${live.length === 1 ? '' : 's'} in progress. Next deadline in ${fmtMs(dueOf(live[0]) - now)}.`;
   document.title = (urgent.length ? `(${urgent.length}) ` : '') + 'Blissful Coffee – every cup tells a story';
 }
@@ -217,11 +232,11 @@ function renderMine() {
     const st = statusOf(o), at = FLOW.indexOf(st);
     const track = st === 'Cancelled' ? `<p><small>Cancelled on ${fmt(when(o, 'Cancelled'))}</small></p>`
       : `<ol class="track" aria-label="Order progress">${FLOW.map((f, i) => `<li class="${i <= at ? 'on' : ''}">${f}<small>${i <= at ? fmt(f === 'Pending' ? o.placedAt : when(o, f)) : ''}</small></li>`).join('')}</ol>`;
-    const note = o.fresh && active(o) ? `<small>We aim to serve this within ${o.fresh} minutes of ${fmt(o.placedAt)} so it stays hot and fresh.</small>`
-      : st === 'Completed' && o.fresh ? `<small>Delivered ${fmt(when(o, 'Completed'))}, ${Math.round((when(o, 'Completed') - o.placedAt) / 60000)} minutes after you ordered.</small>` : '';
+    const note = o.fresh && active(o) ? `<small>We aim to serve this within ${o.fresh} minutes${o.extra ? ` (includes ${o.extra} minutes for delivery)` : ''} of ${fmt(o.placedAt)} so it stays hot and fresh.</small>`
+      : st === 'Completed' && o.fresh ? `<small>Completed ${fmt(when(o, 'Completed'))}, ${Math.round((when(o, 'Completed') - o.placedAt) / 60000)} minutes after you ordered.</small>` : '';
     const act = st === 'Pending' ? `<button class="mini del" data-cancel="${o.id}">Cancel order</button>`
       : st === 'Preparing' ? '<small>This order can’t be cancelled any more because it is already being prepared.</small>' : '';
-    return `<article class="ord"><div class="oh"><b>${o.id}</b>${badge(st)}<b>${peso(o.total)}</b></div><small>Placed ${fmt(o.placedAt)}</small><p>${esc(o.items)}</p>${track}${note}<div>${act}</div></article>`;
+    return `<article class="ord"><div class="oh"><b>${o.id}</b>${badge(st)}<b>${peso(o.total)}</b></div><small>Placed ${fmt(o.placedAt)}</small><p>${esc(o.items)}</p>${o.type ? `<small>${typeLine(o)}</small>` : ''}${track}${note}<div>${act}</div></article>`;
   }).join('') : '<p>You have no orders yet. Add a drink or a pastry from the menu.</p>';
 }
 function cancelOrder(id) {
@@ -274,6 +289,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.name === 'otype') { state.type = e.target.value; $('#orderErr').textContent = ''; renderCart(); return; }
   const id = e.target.dataset.status; if (!id) return;
   const orders = load('bc-orders', []), o = orders.find(x => x.id === id);
   setStatus(o, e.target.value); put('bc-orders', orders);
@@ -294,18 +310,38 @@ $('#closeCart').onclick = () => toggleDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleDrawer(false); });
 $('#checkout').onclick = () => {
   if (!requireCustomer()) return;
+  const err = $('#orderErr'), g = n => $(`#drawer [name=${n}]`).value.trim();
+  const bad = (m, n) => { err.textContent = m; const el = $(n ? `#drawer [name=${n}]` : '#drawer [name=otype]'); if (el) el.focus(); };
+  const food = state.cart.some(i => i.fresh);
+  let type = null, addr = null;
+  if (food) {
+    type = state.type;
+    if (!type) return bad('Choose dine-in, take-out or delivery.');
+    if (type === 'Delivery') {
+      const phone = g('dphone').replace(/[\s-]/g, '');
+      if (g('dname').length < 2) return bad('Enter the name of the person receiving the order.', 'dname');
+      if (!/^(09|\+639)\d{9}$/.test(phone)) return bad('Enter a valid mobile number, like 09123456789.', 'dphone');
+      if (!ALLOWED.has(g('darea'))) return bad('Choose your barangay. We deliver only in Banaybanay and Lupon.', 'darea');
+      if (g('dstreet').length < 3) return bad('Enter your house number, street, purok or sitio.', 'dstreet');
+      addr = { name: g('dname'), phone, area: g('darea'), street: g('dstreet'), note: g('dnote') };
+    }
+  }
+  err.textContent = '';
   const how = document.querySelector('input[name=pay]:checked').value;
-  const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const total = state.cart.reduce((t, i) => t + i.price * i.qty, 0);
   const orders = load('bc-orders', []);
-  const cats = new Set(state.cart.map(i => i.cat)), win = Math.min(...state.cart.map(i => i.fresh || 999));
-  const tag = [cats.has('coffee') || cats.has('tea') ? 'Drinks: deliver immediately' : '', cats.has('pastry') ? 'Pastry: keep hot and fresh' : ''].filter(Boolean).join(' · ');
+  const cats = new Set(state.cart.map(i => i.cat)), base = Math.min(...state.cart.map(i => i.fresh || 999));
+  const extra = type === 'Delivery' ? DELIVERY_EXTRA : 0;
+  const tag = [cats.has('coffee') || cats.has('tea') ? 'Drinks: serve or deliver immediately' : '', cats.has('pastry') ? 'Pastry: keep hot and fresh' : '', extra ? `Delivery: +${extra} min travel` : ''].filter(Boolean).join(' · ');
   const now = Date.now();
-  const placed = { id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, status: 'Pending',
-    placedAt: now, log: [{ s: 'Pending', t: now }], fresh: win < 999 ? win : null, tag,
-    items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') };
-  orders.push(placed);
+  orders.push({ id: 'ORD-' + (orders.length + 101), user: state.user.name, total, pay: how, status: 'Pending',
+    placedAt: now, log: [{ s: 'Pending', t: now }], fresh: base < 999 ? base + extra : null, extra, tag,
+    type: food ? type : 'Plan only', addr, items: state.cart.map(i => `${i.qty}× ${i.name}`).join(', ') });
   put('bc-orders', orders);
-  state.cart = []; renderCart(); toggleDrawer(false);
+  state.cart = []; state.type = null;
+  document.querySelectorAll('#drawer input[name=otype]').forEach(r => r.checked = false);
+  document.querySelectorAll('#addrBox input,#addrBox select').forEach(f => f.value = '');
+  renderCart(); toggleDrawer(false);
   toast(`Order placed: ${peso(total)} via ${how}. Track it in My orders.`);
 };
 $('#signInBtn').onclick = () => {
@@ -345,7 +381,7 @@ $('#newsForm').addEventListener('submit', e => {
 });
 
 $('#yr').textContent = new Date().getFullYear();
-renderChips(); renderMenu(); renderPlans(); renderCart(); renderRole(); renderOpen();
+renderAreas(); renderChips(); renderMenu(); renderPlans(); renderCart(); renderRole(); renderOpen();
 
 /* Notify the admin of new orders, and customers of status changes, as they happen */
 window.addEventListener('storage', e => {

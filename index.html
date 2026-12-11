@@ -76,6 +76,20 @@
   <ul id="cartList"></ul>
   <p class="empty" id="emptyMsg">Nothing here yet. Add a drink or a pastry from the menu.</p>
   <p class="fresh" id="freshNote"></p>
+  <fieldset class="pay" id="typeBox" hidden><legend>How would you like your order?</legend>
+    <label><input type="radio" name="otype" value="Dine in"> Dine in</label>
+    <label><input type="radio" name="otype" value="Take-out"> Take-out</label>
+    <label><input type="radio" name="otype" value="Delivery"> Delivery (Banaybanay and Lupon only)</label>
+  </fieldset>
+  <fieldset class="addr" id="addrBox" hidden><legend>Delivery address</legend>
+    <label>Full name<input name="dname" autocomplete="name"></label>
+    <label>Mobile number<input name="dphone" inputmode="tel" placeholder="09123456789" autocomplete="tel"></label>
+    <label>Area<select name="darea" id="darea"></select></label>
+    <label>House no., street, purok or sitio<input name="dstreet" autocomplete="street-address"></label>
+    <label>Landmark or note for the rider (optional)<input name="dnote"></label>
+    <small>We deliver only to barangays in Banaybanay and Lupon, Davao Oriental.</small>
+  </fieldset>
+  <p class="err" id="orderErr" role="alert"></p>
   <fieldset class="pay"><legend>Payment method</legend>
     <label><input type="radio" name="pay" value="Card" checked> Credit / debit card</label>
     <label><input type="radio" name="pay" value="Bank"> Bank transfer</label>
